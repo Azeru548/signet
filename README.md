@@ -1,9 +1,24 @@
+<div align="center">
+
 # Signet
 
-See what an Android app really does before you install it.
+### See what an Android app really does — before you install it.
 
-`signet` (Signet) is a terminal tool (TUI + CLI) for developers, security researchers and auditors.
-It reads an APK file and builds a plain-language privacy report:
+A terminal tool (TUI + CLI) for developers, security researchers and auditors.
+It reads an APK file and builds a plain-language privacy report.
+
+[![Go 1.22+](https://img.shields.io/badge/Go-1.22%2B-00ADD8?logo=go&logoColor=white)](https://go.dev)
+[![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f.svg)](LICENSE)
+
+<img src="docs/screens/landing.png" alt="Signet TUI landing screen" width="100%">
+
+</div>
+
+> **Static analysis only.** The app is read, never installed or run.
+
+---
+
+## What Signet tells you
 
 - **Risk score (0–100)** with a score breakdown (each finding and the points it adds, plus sensitive permissions), and a list of findings, from low to high.
 - **Signer**: who signed the APK, the certificate SHA-256 fingerprint, the validity dates, and the signature scheme (v1, v2 or v3). Signet also remembers the signer of each app it scans on this computer. It uses that history to compare copies of the same app from a phone and from a mirror, and to flag apps that share a signer.
@@ -14,34 +29,104 @@ It reads an APK file and builds a plain-language privacy report:
 - **Manifest facts**: package, app label (read from `resources.arsc`), version, SDK levels, debuggable flag, backup flag, exported components.
 - **Split APKs and native libraries**: split APKs in the `<name>-splits/` folder next to the APK are scanned too, and `.so` libraries are listed and checked for the same signs.
 
-Static analysis only. The app is read, never installed or run.
+## Quick start
 
-## Requirements
-
-Go 1.22 or newer. No Android SDK needed. To list or pull an installed app from a phone, you also need `adb` (Android platform-tools) and a phone with USB debugging on.
-
-## Build
+**Requirements:** Go 1.22 or newer. No Android SDK needed. To list or pull an installed app from a phone, you also need `adb` (Android platform-tools) and a phone with USB debugging on.
 
 ```bash
 cd signet
 go build -o signet .
 ```
 
-## TUI (interactive terminal UI)
-
 ```bash
 signet tui                 # opens the landing menu
 signet tui app.apk         # scans that file right away
 ```
 
+On Windows the build makes `signet.exe`; run it the same way.
+
+## Fetch and scan from the TUI
+
+Screenshots on this page show Signet scanning `com.chess.apk`.
+
+### 1. Search for an app
+
+Type part of an app name to search Aptoide, or type a full package name to fetch the app directly.
+
+![Fetch input screen](docs/screens/search.png)
+
+- A package name has dots (`com.whatsapp`), so Signet can tell the two apart.
+- **Aptoide matches** — when you search by name, Signet lists the Aptoide matches with app name, package and version.
+
+### 2. Pick the right app
+
+Move with `↑`/`↓` (or `j`/`k`), press enter to fetch and scan the match, or `esc` to go back and edit the name. A search with no matches shows the error on the input screen.
+
+![Aptoide matches screen](docs/screens/matches.png)
+
+### 3. Download the APK
+
+Signet fetches the picked package (phone first with `adb`, then APKPure, then Aptoide), saves it as `<package>.apk`, and scans it right away. A spinner and a download progress bar show percent and MB counts.
+
+![Download progress screen](docs/screens/download.png)
+
+- For a phone pick it pulls only from the phone.
+- Press `esc` to cancel: the download stops, the partial file is removed, and you go back to where you started: the Aptoide matches or the phone apps list with your pick still selected, or the fetch input when you typed a package name.
+
+### 4. Scan the file
+
+While the APK is read, a spinner says what Signet is doing. The app is not installed or run.
+
+![Scanning screen](docs/screens/scanning.png)
+
+## Read the report
+
+The report has six tabs: **Overview**, **Permissions**, **Trackers**, **Network**, **Manifest** and **Raw JSON**.
+
+### Overview
+
+The app, its risk score, a score breakdown, the signer, and the findings with evidence.
+
+![Report overview](docs/screens/report-overview.png)
+
+### Permissions
+
+Every permission the app asks for. Dangerous permissions come first, each with a short explanation in simple words.
+
+![Permissions tab](docs/screens/report-permissions.png)
+
+### Trackers
+
+Known analytics and advertising libraries found in DEX files and native libraries, with the package that matched.
+
+![Trackers tab](docs/screens/report-trackers.png)
+
+### Network
+
+Domains found in the app code, plus any unencrypted `http://` addresses.
+
+### Manifest
+
+Package, app label, version, SDK levels, flags, exported components and scan counters.
+
+![Manifest tab](docs/screens/report-manifest.png)
+
+### Raw JSON
+
+The full report as JSON. Press `e` on any tab to export it to the current folder as `signet-<id>.json`.
+
+---
+
+## TUI screens and keys
+
 Screens:
 
 1. **Landing screen** — big SIGNET banner, a one-line explanation and a menu: Scan an APK file, Fetch an app by name or package, Apps on a connected phone, Quit. Move with `↑`/`↓` (or `j`/`k`) and press enter, or press `1`–`4`. The shortcuts `s`, `f` and `d` also work, and `esc` from any screen returns here.
 2. **File picker** — walk folders, pick an APK with enter. Press `f` to fetch a Play Store app instead, or `d` to list the apps on a connected phone.
-3. **Fetch input** — type a package name (for example `com.whatsapp`) and press enter to fetch it, or type part of an app name (for example `whatsapp`) and press enter to search Aptoide. A package name has dots, so Signet can tell the two apart.
-4. **Aptoide matches** — when you search by name, Signet lists the Aptoide matches with app name, package and version. Move with `↑`/`↓` (or `j`/`k`), press enter to pick one, or `esc` to go back and edit the name. A search with no matches shows the error on the input screen.
-5. **Phone apps** — press `d` on the menu or the picker to list the third-party apps installed on a connected phone (over `adb`; system apps are hidden). If more than one phone is ready, a **choose a phone** screen lists their serials first: move with `↑`/`↓` (or `j`/`k`) and press enter to use one. Phones that are unauthorized or offline are shown as a note and cannot be picked. With one ready phone this step is skipped. Then move through the app list with `↑`/`↓` (or `j`/`k`) and press enter to pull the picked app from that phone and scan it. `r` scans for phones and reloads the apps (for example after you connect a phone or install an app). If `adb` is missing, no phone is found, or no phone is ready, the screen shows why; `r` tries again and `esc` goes back.
-6. **Fetching** — spinner and a download progress bar with percent and MB counts. Signet fetches the picked package (phone first with `adb`, then APKPure, then Aptoide), saves it as `<package>.apk`, and scans it right away. For a phone pick it pulls only from the phone. Press `esc` to cancel: the download stops, the partial file is removed, and you go back to where you started: the Aptoide matches or the phone apps list with your pick still selected, or the fetch input when you typed a package name. **Scanning** — spinner while the APK is read.
+3. **Fetch input** — type a package name (for example `com.whatsapp`) and press enter to fetch it, or type part of an app name (for example `whatsapp`) and press enter to search Aptoide.
+4. **Aptoide matches** — lists the Aptoide matches with app name, package and version. Move with `↑`/`↓` (or `j`/`k`), press enter to pick one, or `esc` to go back to the input.
+5. **Phone apps** — press `d` on the menu or the picker to list the third-party apps installed on a connected phone (over `adb`; system apps are hidden). If more than one phone is ready, a **choose a phone** screen lists their serials first. Phones that are unauthorized or offline are shown as a note and cannot be picked. With one ready phone this step is skipped. Press enter on an app to pull it from that phone and scan it. `r` scans for phones and reloads the apps. If `adb` is missing, no phone is found, or no phone is ready, the screen shows why.
+6. **Fetching** — spinner and a download progress bar with percent and MB counts, then **Scanning** while the APK is read.
 7. **Report** — six tabs: Overview, Permissions, Trackers, Network, Manifest, Raw JSON.
 
 Keys:
@@ -51,13 +136,12 @@ Keys:
 | `↑` / `↓`, `j` / `k`, `enter`, `1`–`4` | on the landing screen: move the menu, run the item, or jump with a number |
 | `f` | on the landing screen or the picker: type a package name or app name, get the APK and scan it |
 | `d` | on the landing screen or the picker: list the third-party apps installed on a connected phone |
-| `↑` / `↓`, `j` / `k` | in the phone picker and phone apps: move the selection |
+| `↑` / `↓`, `j` / `k` | in the phone picker, phone apps and Aptoide matches: move the selection |
 | `enter` / `esc` | in the phone picker: use the selected phone / go back to the picker. In the phone apps: pull the selected app from that phone and scan it / go back to the picker |
 | `r` | in the phone picker and phone apps: scan for phones again and reload the list |
 | `enter` / `esc` | in the fetch input: fetch a package name, or search Aptoide for an app name / go back |
 | `enter` / `esc` | in the Aptoide matches: fetch and scan the selected app / go back to the name input to search again |
-| `↑` / `↓`, `j` / `k` | in the Aptoide matches: move the selection |
-| `esc` | while listing phone apps, searching or fetching: cancel and go back (to the matches list or phone apps list after a pick, or to the input after a typed package) |
+| `esc` | while listing phone apps, searching or fetching: cancel and go back |
 | `1`–`6` | jump to a tab |
 | `tab` / `→` / `l` | next tab |
 | `shift+tab` / `←` / `h` | previous tab |
@@ -99,7 +183,7 @@ signet fetch com.whatsapp -source device -serial emulator-5554
 
 The saved file is checked: it must be a valid APK for the package you asked for. If the mirror sends an app bundle (XAPK/APKS), `base.apk` is saved as the APK and the split APKs go into `<name>-splits/`. A device pull gets the installed copy and its splits.
 
-Mirrors are third-party sites. A file from a mirror is not proof that it is the same build that Play Store serves; check the SHA-256 and signature when that matters. Only fetch and scan apps you are allowed to test.
+> Mirrors are third-party sites. A file from a mirror is not proof that it is the same build that Play Store serves; check the SHA-256 and signature when that matters. Only fetch and scan apps you are allowed to test.
 
 ## Layout
 
@@ -108,13 +192,14 @@ main.go                    CLI entry point (tui, scan, fetch)
 internal/arsc/arsc.go      Android resource table (resources.arsc) parser, resolves the app label
 internal/axml/axml.go      Android binary XML (AndroidManifest.xml) parser
 internal/fetch/fetch.go    APK fetch from a device (adb) or a mirror (APKPure, Aptoide)
-internal/fetch/fetch_test.go
 internal/scan/rules.go     permission explanations, tracker signatures, code patterns
 internal/scan/scan.go      APK reader (base, splits, DEX, native libraries), findings, scoring, report model
 internal/tui/tui.go        terminal UI (Bubble Tea)
-internal/tui/tui_test.go   model and view tests
-testdata/                  local test APKs (not committed)
+internal/testapk/          builds a small APK in memory for the tests
+docs/screens/              README screenshots
 ```
+
+Tests build their own small APK, so `go test ./...` works on a fresh clone without any APK files.
 
 ## Notes
 
