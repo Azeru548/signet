@@ -8,13 +8,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"signet/internal/testapk"
 )
 
 func notesPath(t *testing.T) string {
 	t.Helper()
-	p := filepath.Join("..", "..", "testdata", "notes.apk")
-	if _, err := os.Stat(p); err != nil {
-		t.Skip("testdata/notes.apk is not present")
+	p := filepath.Join(t.TempDir(), "notes.apk")
+	if err := os.WriteFile(p, testapk.BuildNotes(), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	return p
 }

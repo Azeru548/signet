@@ -2,14 +2,14 @@ package arsc
 
 import (
 	"archive/zip"
+	"bytes"
 	"io"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
 	"signet/internal/axml"
+	"signet/internal/testapk"
 )
 
 func TestLookupRejectsBadData(t *testing.T) {
@@ -21,15 +21,11 @@ func TestLookupRejectsBadData(t *testing.T) {
 }
 
 func TestLookupNotesLabel(t *testing.T) {
-	apk := filepath.Join("..", "..", "testdata", "notes.apk")
-	if _, err := os.Stat(apk); err != nil {
-		t.Skip("testdata/notes.apk is not present")
-	}
-	zr, err := zip.OpenReader(apk)
+	apk := testapk.BuildNotes()
+	zr, err := zip.NewReader(bytes.NewReader(apk), int64(len(apk)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer zr.Close()
 	var manifest, table []byte
 	for _, f := range zr.File {
 		if f.Name != "AndroidManifest.xml" && f.Name != "resources.arsc" {

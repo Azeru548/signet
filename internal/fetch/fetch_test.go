@@ -15,15 +15,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"signet/internal/testapk"
 )
 
 func readNotes(t *testing.T) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "notes.apk"))
-	if err != nil {
-		t.Skip("testdata/notes.apk is not present")
-	}
-	return b
+	return testapk.BuildNotes()
 }
 
 func override(t *testing.T, p *string, v string) {
