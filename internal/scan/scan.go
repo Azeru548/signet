@@ -335,7 +335,7 @@ func ScanFileFrom(path, source string) (*Report, error) {
 	has := func(p string) bool { return permSet["android.permission."+p] }
 	if has("READ_CONTACTS") && (has("READ_SMS") || has("SEND_SMS") || has("RECEIVE_SMS")) {
 		findings.add("high", "contacts_sms", "Contacts plus SMS access",
-			"This app can read your contact list and your text messages. This is the usual pattern in loan apps that shame contacts and in SMS-stealing malware.")
+			"This app can read your contact list and your text messages. It asks for both permissions at the same time.")
 	}
 	if has("READ_CONTACTS") && has("READ_CALL_LOG") {
 		findings.add("high", "contacts_calllog", "Contacts plus call log access",
@@ -343,11 +343,11 @@ func ScanFileFrom(path, source string) (*Report, error) {
 	}
 	if has("SYSTEM_ALERT_WINDOW") {
 		findings.add("medium", "overlay_perm", "Can draw over other apps",
-			"The app can put windows on top of other apps. Scam apps use this for fake login screens.")
+			"The app can put windows on top of other apps. Such a window can look like part of another app.")
 	}
 	if has("REQUEST_INSTALL_PACKAGES") {
 		findings.add("high", "install_apps", "Can install other apps",
-			"The app can ask to install other APK files. This is how scam apps drop extra malware.")
+			"The app can ask to install other APK files. This lets it add apps that were not part of the first install.")
 	}
 	if has("READ_SMS") || has("RECEIVE_SMS") || has("SEND_SMS") {
 		findings.add("medium", "sms_perm", "Asks for SMS access",
@@ -923,13 +923,13 @@ func sevWeight(s string) int {
 func riskLevel(score int) (string, string) {
 	switch {
 	case score >= 70:
-		return "Critical", "This app shows several patterns common in scam, spyware or loan apps. Do not install it unless you fully trust the source."
+		return "Critical", "This app shows several high-risk signs. Read each finding and its evidence before you install it."
 	case score >= 45:
-		return "High", "This app shows high-risk signs. Avoid installing it unless you fully trust the source, and read the findings below."
+		return "High", "This app shows high-risk signs. Read the findings below before you install it."
 	case score >= 20:
 		return "Moderate", "This app has some risky permissions or code. Read the findings before you install it."
 	default:
-		return "Low", "No strong signs of misuse. The app asks for mostly normal permissions and carries little risky code."
+		return "Low", "No high-risk signs were found. The app asks for mostly normal permissions and carries little risky code."
 	}
 }
 

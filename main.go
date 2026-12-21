@@ -14,11 +14,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"signet/internal/batch"
 	"signet/internal/fetch"
 	"signet/internal/report"
 	"signet/internal/scan"
@@ -33,6 +35,7 @@ Usage:
   signet scan <file.apk> [-json] [--html <file.html>]   scan one APK and print the report
   signet report <report.json|app.apk> [--out <file.html>]   write a self-contained HTML report
   signet fetch <package> [options]     get an APK for a Play Store app (device pull or mirror; package name only)
+  signet batch <targets.txt> [options] scan a list of package names or app names
 
 TUI keys:
   picker: f fetch a Play Store app by name or package · d apps on a connected phone · enter scan a file · q quit
@@ -53,7 +56,19 @@ Options for report:
 Options for fetch:
   -source auto|device|apkpure|aptoide  where to get the APK (default auto: device, then APKPure, then Aptoide)
   -o <file or folder>                   where to save it (default <package>.apk)
-  -serial <id>                          adb device serial, for device pulls`)
+  -serial <id>                          adb device serial, for device pulls
+
+Options for batch:
+  -o <folder>          output folder (default out)
+  -j <n>               targets to run at the same time (default 4)
+  -timeout <duration>  timeout per target (default 5m)
+  -cache <folder>      APK cache folder (default user cache dir)
+
+Batch list file: one target per line. A line with dots is an exact package
+name; any other line is an app name. Blank lines and lines starting with # are
+skipped. Comments can set the list source:
+  # source: where the list came from
+  # fetched: date the list was fetched`)
 }
 
 func main() {
@@ -70,6 +85,8 @@ func main() {
 		runReport(os.Args[2:])
 	case "fetch":
 		runFetch(os.Args[2:])
+	case "batch":
+		runBatch(os.Args[2:])
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -375,6 +392,74 @@ func printReport(r *scan.Report) {
 		fmt.Printf("      native: %s\n", l)
 	}
 	fmt.Printf("\n  Static analysis only — the app was not run. Scanned in %d ms.\n\n", r.Stats.ScanMillis)
+}
+
+func runBatch(args []string) {
+	opt := batch.Options{OutDir: "out", Jobs: batch.DefaultJobs, Timeout: batch.DefaultTimeout, Stdout: os.Stdout}
+	var pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "-h" || a == "--help" || a == "-help" {
+			usage()
+			os.Exit(0)
+		}
+		if !strings.HasPrefix(a, "-") {
+			pos = append(pos, a)
+			continue
+		}
+		name := strings.TrimLeft(a, "-")
+		val := ""
+		hasVal := false
+		if k, v, ok := strings.Cut(name, "="); ok {
+			name, val, hasVal = k, v, true
+		}
+		need := func() string {
+			if hasVal {
+				return val
+			}
+			if i+1 >= len(args) {
+				fmt.Fprintf(os.Stderr, "error: -%s needs a value\n", name)
+				os.Exit(2)
+			}
+			i++
+			return args[i]
+		}
+		switch name {
+		case "o", "out", "output":
+			opt.OutDir = need()
+		case "j", "jobs":
+			n, err := strconv.Atoi(need())
+			if err != nil || n < 1 {
+				fmt.Fprintln(os.Stderr, "error: -j needs a whole number of 1 or more")
+				os.Exit(2)
+			}
+			opt.Jobs = n
+		case "timeout":
+			d, err := time.ParseDuration(need())
+			if err != nil || d <= 0 {
+				fmt.Fprintln(os.Stderr, "error: -timeout needs a duration such as 5m or 90s")
+				os.Exit(2)
+			}
+			opt.Timeout = d
+		case "cache":
+			opt.CacheDir = need()
+		default:
+			fmt.Fprintf(os.Stderr, "error: unknown option %s\n", a)
+			os.Exit(2)
+		}
+	}
+	if len(pos) != 1 {
+		fmt.Fprintln(os.Stderr, "error: give one targets.txt file")
+		os.Exit(2)
+	}
+	opt.TargetsPath = pos[0]
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if _, err := batch.Run(ctx, opt); err != nil {
+		fmt.Fprintln(os.Stderr, "batch failed:", err)
+		os.Exit(1)
+	}
 }
 
 func runFetch(args []string) {

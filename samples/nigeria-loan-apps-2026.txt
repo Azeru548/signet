@@ -1,0 +1,33 @@
+# Signet batch sample: Nigerian digital lending apps on Android
+# source: FCCPC register of approved digital money lenders (fccpc.gov.ng/registration-of-digital-money-lenders/approvals-of-dmls/, checked 2026-12-21) plus the most-installed loan apps on Google Play Nigeria (Nairametrics, OpenBankingStudio chart snapshot, Awajis, Stablecoin Insider)
+# fetched: 2026-12-21
+#
+# Part 1: the names that 2026 Nigerian loan-app roundups list, and that appear on the FCCPC approved register.
+# FairMoney
+ng.com.fairmoney.fairmoney
+# Carbon
+com.lenddo.mobile.paylater
+# Branch
+com.branch_international.branch.branch_demo_android
+# Renmoney
+com.renmoney.android
+# PalmCredit
+com.transsnetfinancial.palmcredit
+# QuickCheck
+io.quickcheck.loans
+# Aella
+com.aella.comportal
+# OKash
+com.loan.cash.credit.okash.nigeria
+# Umba
+com.beatha.mkopokaka
+#
+# Part 2: top-up with the most-installed loan apps on Google Play not already above.
+# EaseMoni (10M+ installs)
+com.loan.cash.credit.easemoni.nigeria
+# Newcredit (10M+ installs)
+com.pbank.newcredit
+# Ease Cash (5M+ installs)
+com.ng.easecash
+# Tloan (5M+ installs)
+com.tingo.credit.money.nigeria

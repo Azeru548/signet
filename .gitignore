@@ -2,3 +2,4 @@ signet.exe
 signet
 data/
 testdata/*.apk
+out/

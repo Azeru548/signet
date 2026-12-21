@@ -239,10 +239,43 @@ The saved file is checked: it must be a valid APK for the package you asked for.
 
 > Mirrors are third-party sites. A file from a mirror is not proof that it is the same build that Play Store serves; check the SHA-256 and signature when that matters. Only fetch and scan apps you are allowed to test.
 
+## Batch scan
+
+`signet batch` scans a whole list of apps, one per run:
+
+```bash
+signet batch targets.txt -o out/ -j 4
+```
+
+The list file has one target per line. A line with dots is an exact package name (`com.loan.cash.credit.okash.nigeria`). Any other line is an app name. Blank lines and lines starting with `#` are skipped. A plain `# Label` comment directly above a package line gives the target name (for example `# Branch`). Comment headers can say where the list came from:
+
+```
+# source: FCCPC register of approved digital lenders + Play top loan apps
+# fetched: 2026-12-21
+ng.com.fairmoney.fairmoney
+FairMoney
+```
+
+For each target Signet resolves the package (an app name is searched on Aptoide and accepted only on a clear match; otherwise the line is kept as `needs-review`), gets the APK, scans it, and writes `out/<package>/report.json` and `out/<package>/report.html`. APKs are kept in a cache keyed by package and SHA-256, so a second run reuses them and does not download again. A failed download is tried once more. One failure never stops the run.
+
+It prints one status line per target and a final summary, and writes:
+
+- `out/index.html` — one offline page (inline CSS, no scripts, no network) with the run date, sample size, mirror sources used, a short method and limits block, and a table sorted by risk score: app name, target name, mirror title (with a `name mismatch` flag), package, version, score with its score band (90-100, 70-89, 50-69, under 50), tracker count, dangerous permission count, top 3 findings and a link to each app's `report.html`.
+- `out/summary.json` — every row, including `needs-review` and failed lines with the reason. A scanned row also has `targetName`, `mirrorTitle` and `nameMismatch` (true when the target name is not found in the mirror title or in the app's own name).
+
+| Option | Meaning |
+| --- | --- |
+| `-o <folder>` | output folder (default `out`) |
+| `-j <n>` | targets to run at the same time (default 4) |
+| `-timeout <duration>` | timeout per target (default `5m`) |
+| `-cache <folder>` | APK cache folder (default the user cache folder under `signet/batch`) |
+
 ## Layout
 
 ```
-main.go                         CLI entry point (tui, scan, report, fetch)
+main.go                         CLI entry point (tui, scan, report, fetch, batch)
+internal/batch/batch.go         batch runner: list parsing, name resolution, APK cache, summary.json
+internal/batch/index.html       batch index.html template (inline CSS, no network)
 internal/arsc/arsc.go           Android resource table (resources.arsc) parser, resolves the app label
 internal/axml/axml.go           Android binary XML (AndroidManifest.xml) parser
 internal/fetch/fetch.go         APK fetch from a device (adb) or a mirror (APKPure, Aptoide)

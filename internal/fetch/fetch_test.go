@@ -252,6 +252,81 @@ func TestFetchUnpacksBundle(t *testing.T) {
 	}
 }
 
+func TestFetchUnpacksZipOfAPKs(t *testing.T) {
+	apk := readNotes(t)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	add := func(name string, data []byte) {
+		t.Helper()
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write(data)
+	}
+	add("readme.txt", []byte("bundle"))
+	add("small.apk", []byte("fake split"))
+	add("big.apk", apk)
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := apkServer(t, buf.Bytes())
+	override(t, &apkpureURL, srv.URL+"/b/APK/%s?version=latest")
+
+	dir := t.TempDir()
+	out := filepath.Join(dir, "notes.apk")
+	res, err := Fetch(context.Background(), Options{Package: "org.fossify.notes", Source: SourceAPKPure, Out: out})
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	base, err := os.ReadFile(out)
+	if err != nil || !bytes.Equal(base, apk) {
+		t.Fatalf("largest .apk was not taken as base (err=%v)", err)
+	}
+	if len(res.Splits) != 1 || filepath.Base(res.Splits[0]) != "small.apk" {
+		t.Fatalf("splits = %v, want small.apk", res.Splits)
+	}
+	if res.Version != "1.7.0" {
+		t.Fatalf("version = %q, want 1.7.0", res.Version)
+	}
+}
+
+func TestFetchZipWithNoAPKFails(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Write([]byte(`{"name":"bundle"}`))
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	srv := apkServer(t, buf.Bytes())
+	override(t, &apkpureURL, srv.URL+"/b/APK/%s?version=latest")
+
+	out := filepath.Join(t.TempDir(), "notes.apk")
+	_, err = Fetch(context.Background(), Options{Package: "org.fossify.notes", Source: SourceAPKPure, Out: out})
+	if err == nil || !strings.Contains(err.Error(), "bad download: zip with no apk") {
+		t.Fatalf("err = %v, want bad download: zip with no apk", err)
+	}
+	if _, statErr := os.Stat(out); !os.IsNotExist(statErr) {
+		t.Fatal("output file should not exist")
+	}
+}
+
+func TestFetchNotZipFails(t *testing.T) {
+	srv := apkServer(t, []byte("this is not a zip or an apk"))
+	override(t, &apkpureURL, srv.URL+"/b/APK/%s?version=latest")
+
+	out := filepath.Join(t.TempDir(), "notes.apk")
+	_, err := Fetch(context.Background(), Options{Package: "org.fossify.notes", Source: SourceAPKPure, Out: out})
+	if err == nil || !strings.Contains(err.Error(), "bad download: not an apk or zip file") {
+		t.Fatalf("err = %v, want bad download: not an apk or zip file", err)
+	}
+}
+
 func TestFetchDevicePull(t *testing.T) {
 	apk := readNotes(t)
 	oldRun := runCommand
@@ -467,7 +542,7 @@ func TestFetchAptoide(t *testing.T) {
 			json.NewEncoder(w).Encode(map[string]any{
 				"datalist": map[string]any{"list": []map[string]any{
 					{"package": "org.fossify.notes.other", "file": map[string]any{"path": srv.URL + "/wrong.apk"}},
-					{"package": "org.fossify.notes", "file": map[string]any{"path": srv.URL + "/dl/notes.apk"}},
+					{"package": "org.fossify.notes", "name": "Fossify Notes", "file": map[string]any{"path": srv.URL + "/dl/notes.apk"}},
 				}},
 			})
 		case "/dl/notes.apk":
@@ -487,6 +562,9 @@ func TestFetchAptoide(t *testing.T) {
 	}
 	if res.Source != SourceAptoide {
 		t.Fatalf("source = %q, want aptoide", res.Source)
+	}
+	if res.Title != "Fossify Notes" {
+		t.Fatalf("title = %q, want Fossify Notes", res.Title)
 	}
 	got, err := os.ReadFile(out)
 	if err != nil || !bytes.Equal(got, apk) {

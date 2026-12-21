@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signet — batch privacy scan</title>
+<style>
+:root {
+  --accent: #2743e3;
+  --ink: #16161a;
+  --muted: #5b5b66;
+  --line: #d9dbe3;
+  --panel: #f5f6fa;
+  --high: #c0262d;
+  --high-bg: #fdecec;
+  --med: #a15c07;
+  --med-bg: #fff4e0;
+  --low: #2f5f9e;
+  --low-bg: #eaf2fd;
+  --ok: #17794a;
+  --ok-bg: #e8f7ef;
+}
+* { box-sizing: border-box; }
+html { background: #eef0f5; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: #eef0f5;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+.page {
+  max-width: 1180px;
+  margin: 24px auto;
+  padding: 32px 36px 28px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mark {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.tag { color: var(--muted); font-size: 12.5px; }
+h1 { font-size: 28px; line-height: 1.15; margin: 8px 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 17px; margin: 26px 0 10px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+p { margin: 6px 0; }
+.top { padding-bottom: 14px; border-bottom: 2px solid var(--accent); }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; font-size: 12.5px; color: var(--muted); }
+.meta div { display: flex; gap: 5px; }
+.meta dt { font-weight: 600; color: var(--ink); }
+.meta dd { margin: 0; }
+
+.method {
+  margin-top: 16px;
+  padding: 12px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.method h2 { margin: 0 0 6px; border-bottom: none; padding: 0; font-size: 14px; }
+.method ul { margin: 0; padding-left: 18px; }
+.method li { margin: 4px 0; }
+
+.counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; }
+.count { padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 13px; }
+.count b { display: block; font-size: 20px; line-height: 1.1; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pkg { color: var(--muted); font-size: 12px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; word-break: break-all; }
+.badge { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; }
+.badge-ok { color: var(--ok); background: var(--ok-bg); }
+.badge-review { color: var(--med); background: var(--med-bg); }
+.badge-failed { color: var(--high); background: var(--high-bg); }
+.score { font-size: 15px; font-weight: 800; white-space: nowrap; }
+.level { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; border: 1px solid currentColor; }
+.level-low { color: var(--ok); background: var(--ok-bg); }
+.level-moderate { color: var(--med); background: var(--med-bg); }
+.level-high, .level-critical { color: var(--high); background: var(--high-bg); }
+.level-unknown { color: var(--muted); background: #fff; }
+.findings { margin: 0; padding-left: 16px; }
+.findings li { margin: 2px 0; }
+.err { color: var(--high); font-size: 12.5px; word-break: break-word; }
+.empty { color: var(--muted); font-size: 13.5px; font-style: italic; }
+a { color: var(--accent); }
+.note { font-size: 12.5px; color: var(--muted); }
+.limits { margin-top: 28px; padding-top: 12px; border-top: 2px solid var(--ink); font-size: 12.5px; }
+.limits h2 { margin: 0 0 6px; border-bottom: none; padding: 0; font-size: 14px; }
+.limits ul { margin: 0; padding-left: 18px; }
+.limits li { margin: 3px 0; }
+
+@page { size: A4 landscape; margin: 10mm; }
+@media print {
+  html, body { background: #fff; }
+  .page { max-width: none; margin: 0; padding: 0; border: none; border-radius: 0; }
+  body { font-size: 8.6pt; }
+  h1 { font-size: 16pt; }
+  .method { break-inside: avoid; }
+  tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+
+<header class="top">
+  <div class="brand"><span class="mark">SIGNET</span><span class="tag">Batch static APK privacy scan</span></div>
+  <h1>Batch privacy scan</h1>
+  <dl class="meta">
+    <div><dt>Run date</dt><dd>{{ .RunDate }}</dd></div>
+    <div><dt>Sample size</dt><dd>{{ .SampleSize }} {{ if eq .SampleSize 1 }}target{{ else }}targets{{ end }}</dd></div>
+    <div><dt>List file</dt><dd>{{ .ListFile }}</dd></div>
+    <div><dt>Mirror sources used</dt><dd>{{ if .Sources }}{{ range $i, $s := .Sources }}{{ if $i }}, {{ end }}{{ $s.Label }} ({{ $s.Count }}){{ end }}{{ else }}none (no app was downloaded){{ end }}</dd></div>
+  </dl>
+</header>
+
+<section class="method">
+  <h2>Method and limits</h2>
+  <ul>
+    <li><strong>Static analysis only.</strong> Signet reads the APK file. Apps are not installed or run.</li>
+    <li><strong>Sample selection.</strong> The list came from: {{ .ListSource }}. Date fetched: {{ .ListFetched }}.</li>
+    <li><strong>Mirror copies.</strong> APKs come from public mirrors (Aptoide, APKPure) or a connected phone. A mirror copy is not proof of what Google Play serves.</li>
+    <li><strong>Signer certificate.</strong> Each app report shows the signing certificate, but its signature is not verified.</li>
+    <li><strong>Score meaning.</strong> A high score is a lead to check, not a verdict. Read each app report for the findings and the evidence behind them.</li>
+    <li><strong>Score is out of 100 and capped.</strong> The score is out of 100. If the findings add up to more than 100, the score stays at 100. Score bands: 90-100 = many risk signs found; 70-89 = several risk signs found; 50-69 = some risk signs found; under 50 = few risk signs found.</li>
+    <li><strong>Mirror title.</strong> A mirror can serve an app under a different title. A mismatch between the target name, the mirror title or the app's own name is a lead to check, not proof the app is wrong.</li>
+  </ul>
+</section>
+
+<div class="counts">
+  <div class="count"><b>{{ .SampleSize }}</b>targets in list</div>
+  <div class="count"><b>{{ .OKCount }}</b>scanned</div>
+  <div class="count"><b>{{ .ReviewCount }}</b>needs review</div>
+  <div class="count"><b>{{ .FailedCount }}</b>failed</div>
+</div>
+
+<section>
+  <h2>Apps, highest risk score first</h2>
+  {{ if .Rows }}
+  <table>
+    <thead>
+      <tr>
+        <th>App</th>
+        <th>Target name</th>
+        <th>Mirror title</th>
+        <th>Package</th>
+        <th>Version</th>
+        <th class="num">Score</th>
+        <th class="num">Trackers</th>
+        <th class="num">Dangerous permissions</th>
+        <th>Top 3 findings</th>
+        <th>Report</th>
+      </tr>
+    </thead>
+    <tbody>
+      {{ range .Rows }}
+      <tr>
+        <td>
+          <strong>{{ .Name }}</strong><br>
+          {{ if eq .StatusClass "ok" }}{{ else }}<span class="badge badge-{{ .StatusClass }}">{{ .StatusLabel }}</span>{{ end }}
+        </td>
+        <td>{{ if .TargetName }}{{ .TargetName }}{{ else }}—{{ end }}</td>
+        <td>{{ if .MirrorTitle }}{{ .MirrorTitle }}{{ else }}—{{ end }}{{ if .NameMismatch }} <span class="badge badge-review">name mismatch</span>{{ end }}</td>
+        <td class="mono">{{ if .Package }}{{ .Package }}{{ else }}—{{ end }}</td>
+        <td>{{ .Version }}</td>
+        <td class="num">{{ if eq .StatusClass "ok" }}<span class="score">{{ .Score }}</span><span class="level level-{{ .ScoreBandClass }}">{{ .ScoreBand }}</span>{{ else }}{{ .Score }}{{ end }}</td>
+        <td class="num">{{ .Trackers }}</td>
+        <td class="num">{{ .Dangerous }}</td>
+        <td>
+          {{ if .TopFindings }}
+          <ul class="findings">{{ range .TopFindings }}<li>{{ . }}</li>{{ end }}</ul>
+          {{ else if .Error }}<span class="err">{{ .Error }}</span>
+          {{ else }}<span class="note">No findings.</span>{{ end }}
+        </td>
+        <td>{{ if .Href }}<a href="{{ .Href }}">report.html</a>{{ else }}—{{ end }}</td>
+      </tr>
+      {{ end }}
+    </tbody>
+  </table>
+  {{ else }}
+  <p class="empty">No targets were scanned.</p>
+  {{ end }}
+  <p class="note">Untitled rows are lines that could not be resolved (needs review) or could not be fetched or scanned (failed). They are listed at the bottom so nothing is left out.</p>
+</section>
+
+<footer class="limits">
+  <h2>How to read this page</h2>
+  <ul>
+    <li>Scores run from 0 to 100. Higher means more risk signs found in the files.</li>
+    <li>Each app has its own folder with report.json (the raw data) and report.html (one offline page). Click report.html to open it.</li>
+    <li>Findings are facts with evidence. The reader draws the conclusion.</li>
+    <li>This page uses inline CSS only and no scripts. It renders offline.</li>
+  </ul>
+</footer>
+
+</main>
+</body>
+</html>

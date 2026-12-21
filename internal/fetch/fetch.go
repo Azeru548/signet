@@ -67,12 +67,23 @@ type Result struct {
 	VersionCode string
 	SizeBytes   int64
 	Splits      []string // local paths of extra split APKs, if any
+	Title       string   // app title shown by the mirror, when it has one
 }
 
 // Attempt is one source that Fetch tried in auto mode.
 type Attempt struct {
 	Source string // device, apkpure or aptoide
 	Err    error
+}
+
+// BadDownloadError means the downloaded file is not a usable APK or bundle.
+// Reason is a short plain description, for example "zip with no apk".
+type BadDownloadError struct {
+	Reason string
+}
+
+func (e *BadDownloadError) Error() string {
+	return "bad download: " + e.Reason
 }
 
 // FetchError means every source failed to give an APK for Package.
@@ -405,7 +416,7 @@ func adbHint(text string, err error) string {
 
 func fetchAPKPure(ctx context.Context, opt Options, out string) (*Result, error) {
 	u := fmt.Sprintf(apkpureURL, url.PathEscape(opt.Package))
-	return fetchFromURL(ctx, opt, out, SourceAPKPure, "APKPure", u)
+	return fetchFromURL(ctx, opt, out, SourceAPKPure, "APKPure", u, "")
 }
 
 // aptoideApp is one entry in an Aptoide search response.
@@ -507,22 +518,24 @@ func fetchAptoide(ctx context.Context, opt Options, out string) (*Result, error)
 		return nil, err
 	}
 	dl := ""
+	title := ""
 	for _, app := range list {
 		if app.Package != opt.Package {
 			continue
 		}
 		dl = app.downloadURL()
 		if dl != "" {
+			title = app.Name
 			break
 		}
 	}
 	if dl == "" {
 		return nil, fmt.Errorf("package %s was not found on Aptoide", opt.Package)
 	}
-	return fetchFromURL(ctx, opt, out, SourceAptoide, "Aptoide", dl)
+	return fetchFromURL(ctx, opt, out, SourceAptoide, "Aptoide", dl, title)
 }
 
-func fetchFromURL(ctx context.Context, opt Options, out, source, label, downloadURL string) (*Result, error) {
+func fetchFromURL(ctx context.Context, opt Options, out, source, label, downloadURL, title string) (*Result, error) {
 	tmp := out + ".part"
 	if err := downloadFile(ctx, clientFor(opt), downloadURL, label, tmp, opt.Progress); err != nil {
 		removeFile(tmp)
@@ -540,6 +553,7 @@ func fetchFromURL(ctx context.Context, opt Options, out, source, label, download
 		VersionCode: versionCode,
 		SizeBytes:   fileSize(out),
 		Splits:      splits,
+		Title:       title,
 	}, nil
 }
 
@@ -622,7 +636,7 @@ func unpackDownload(tmp, out, wantPkg string) (version, versionCode string, spli
 	zr, err := zip.OpenReader(tmp)
 	if err != nil {
 		removeFile(tmp)
-		return "", "", nil, errors.New("the download is not an APK file (the mirror may have returned a web page)")
+		return "", "", nil, &BadDownloadError{Reason: "not an apk or zip file"}
 	}
 
 	var base *zip.File
@@ -638,6 +652,18 @@ func unpackDownload(tmp, out, wantPkg string) (version, versionCode string, spli
 		case strings.HasSuffix(strings.ToLower(name), ".apk") && !f.FileInfo().IsDir():
 			splitEntries = append(splitEntries, f)
 		}
+	}
+	// A zip of APKs with no base.apk name: take the largest .apk as the base
+	// and keep the rest as splits.
+	if !plain && base == nil && len(splitEntries) > 0 {
+		largest := 0
+		for i, f := range splitEntries {
+			if f.UncompressedSize64 > splitEntries[largest].UncompressedSize64 {
+				largest = i
+			}
+		}
+		base = splitEntries[largest]
+		splitEntries = append(splitEntries[:largest], splitEntries[largest+1:]...)
 	}
 
 	switch {
@@ -684,7 +710,7 @@ func unpackDownload(tmp, out, wantPkg string) (version, versionCode string, spli
 	default:
 		zr.Close()
 		removeFile(tmp)
-		return "", "", nil, errors.New("the download is a zip file with no APK inside")
+		return "", "", nil, &BadDownloadError{Reason: "zip with no apk"}
 	}
 
 	version, versionCode, _, err = verifyAPK(out, wantPkg)

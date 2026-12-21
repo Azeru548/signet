@@ -129,7 +129,7 @@ type apiRule struct {
 var apiRules = []apiRule{
 	{
 		Key: "accessibility", Name: "Accessibility service code", Severity: "high",
-		Why:      "Can read the screen and tap for the user. Common in banking trojans and scam apps.",
+		Why:      "Can read the screen and tap for the user. Very few apps need this.",
 		Patterns: []string{"Landroid/accessibilityservice/AccessibilityService;", "android.accessibilityservice.AccessibilityService"},
 	},
 	{
