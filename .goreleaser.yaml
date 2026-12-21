@@ -1,0 +1,46 @@
+version: 2
+
+project_name: signet
+
+builds:
+  - id: signet
+    main: .
+    binary: signet
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+
+archives:
+  - id: signet
+    builds:
+      - signet
+    formats:
+      - tar.gz
+    name_template: "signet_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  disable: true
+
+release:
+  prerelease: auto

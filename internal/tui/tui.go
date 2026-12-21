@@ -19,6 +19,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"signet/internal/fetch"
+	"signet/internal/report"
 	"signet/internal/scan"
 )
 
@@ -196,7 +197,7 @@ func NewModel(startPath string) Model {
 	fp.DirAllowed = true
 	fp.FileAllowed = true
 	fp.AutoHeight = false
-	fp.SetHeight(12)
+	fp.Height = 12
 
 	sp := spinner.New()
 	sp.Spinner = spinner.Dot
@@ -320,7 +321,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ready = true
 		m.vp.Width = maxInt(40, msg.Width-4)
 		m.vp.Height = maxInt(5, msg.Height-6)
-		m.picker.SetHeight(clampInt(msg.Height-12, 5, 18))
+		m.picker.Height = clampInt(msg.Height-12, 5, 18)
 		if m.rep != nil {
 			m.refreshContent()
 		}
@@ -759,6 +760,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "e":
 				m.exportJSON()
 				return m, nil
+			case "w":
+				m.exportHTML()
+				return m, nil
 			case "s":
 				m.state = stateLanding
 				m.rep = nil
@@ -931,5 +935,24 @@ func (m *Model) exportJSON() {
 		return
 	}
 	m.status = "Saved JSON report to " + path
+	m.statusErr = false
+}
+
+// exportHTML writes a self-contained HTML report next to the JSON file.
+func (m *Model) exportHTML() {
+	if m.rep == nil {
+		return
+	}
+	dir := m.exportDir
+	if dir == "" {
+		dir = "."
+	}
+	path := filepath.Join(dir, report.DefaultFilename(m.rep))
+	if err := report.WriteFile(path, m.rep); err != nil {
+		m.status = "Export failed: " + err.Error()
+		m.statusErr = true
+		return
+	}
+	m.status = "Saved HTML report to " + path
 	m.statusErr = false
 }

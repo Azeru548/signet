@@ -9,6 +9,7 @@ It reads an APK file and builds a plain-language privacy report.
 
 [![Go 1.22+](https://img.shields.io/badge/Go-1.22%2B-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2ea44f.svg)](LICENSE)
+[![Releases](https://img.shields.io/github/v/release/Azeru548/signet?label=release)](https://github.com/Azeru548/signet/releases/latest)
 
 <img src="docs/screens/landing.png" alt="Signet TUI landing screen" width="100%">
 
@@ -17,6 +18,39 @@ It reads an APK file and builds a plain-language privacy report.
 > **Static analysis only.** The app is read, never installed or run.
 
 ---
+
+## Install
+
+Download a build for your system from [Releases](https://github.com/Azeru548/signet/releases/latest). There are builds for Linux, macOS and Windows, on amd64 and arm64.
+
+On Linux or macOS, run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Azeru548/signet/main/install.sh | sh
+```
+
+The script picks your OS and CPU, downloads the archive, checks its SHA-256 against `checksums.txt`, and installs `signet`. It uses `/usr/local/bin` when that folder is writable, otherwise `~/.local/bin`. Pick another folder with `--dir`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Azeru548/signet/main/install.sh | sh -s -- --dir ~/bin
+```
+
+On Windows, download `signet_<version>_windows_amd64.zip` (or `arm64`), unzip it, and run `signet.exe`. Every release also has `checksums.txt`.
+
+### Build from source
+
+**Requirements:** Go 1.22 or newer. No Android SDK needed. To list or pull an installed app from a phone, you also need `adb` (Android platform-tools) and a phone with USB debugging on.
+
+```bash
+go build -o signet .
+```
+
+```bash
+signet tui                 # opens the landing menu
+signet tui app.apk         # scans that file right away
+```
+
+On Windows the build makes `signet.exe`; run it the same way.
 
 ## What Signet tells you
 
@@ -28,22 +62,6 @@ It reads an APK file and builds a plain-language privacy report.
 - **Risky code signs**: accessibility services, device admin, dynamic code loading, SMS code, device ID reads, overlay windows, and more. Each code finding shows its evidence: the file (for example `classes.dex` or a `.so` library), the pattern that matched, and a short text snippet around the match. Up to 3 matches are listed per finding. That lets you check if a finding is real or a false alarm.
 - **Manifest facts**: package, app label (read from `resources.arsc`), version, SDK levels, debuggable flag, backup flag, exported components.
 - **Split APKs and native libraries**: split APKs in the `<name>-splits/` folder next to the APK are scanned too, and `.so` libraries are listed and checked for the same signs.
-
-## Quick start
-
-**Requirements:** Go 1.22 or newer. No Android SDK needed. To list or pull an installed app from a phone, you also need `adb` (Android platform-tools) and a phone with USB debugging on.
-
-```bash
-cd signet
-go build -o signet .
-```
-
-```bash
-signet tui                 # opens the landing menu
-signet tui app.apk         # scans that file right away
-```
-
-On Windows the build makes `signet.exe`; run it the same way.
 
 ## Fetch and scan from the TUI
 
@@ -113,7 +131,33 @@ Package, app label, version, SDK levels, flags, exported components and scan cou
 
 ### Raw JSON
 
-The full report as JSON. Press `e` on any tab to export it to the current folder as `signet-<id>.json`.
+The full report as JSON. Press `e` on any tab to export it to the current folder as `signet-<id>.json`. Press `w` to write the HTML report as `signet-<id>.html` in the same folder.
+
+## HTML report
+
+`signet report` writes one self-contained HTML file. It has inline CSS only: no network, no external fonts, images or JavaScript. It opens offline, and the print stylesheet makes a browser print-to-PDF readable (A4, about 2-3 pages for a typical app).
+
+```bash
+signet report app.apk                        # scan an APK, write signet-<id>.html
+signet report report.json --out report.html  # build the HTML from a saved JSON report
+signet scan app.apk --html report.html       # text report, and write the HTML file too
+```
+
+`--out` defaults to `signet-<id>.html` in the current folder. In the TUI, press `w` on any report tab.
+
+The HTML report has:
+
+- App label, package, version, scan date, report id, file name, size and SHA-256.
+- Risk score (0–100) with the score breakdown: each part and the points it adds.
+- Every finding, from high to low, with its severity, its plain-word explanation, and up to 3 evidence items (file, matched pattern, snippet).
+- The signer: subject, certificate SHA-256, validity dates, signature scheme (v1, v2 or v3), other copies of the app with whether the signer is the same or different, and a warning when a phone copy and a mirror copy differ.
+- Every permission, dangerous ones first, with its explanation.
+- Trackers, domains, unencrypted `http://` addresses, and manifest and file facts.
+- A **Method and limits** footer: static analysis only, the app is never installed or run, a clean report is not a guarantee, and the signer certificate is shown but not verified.
+
+Every value goes through Go's `html/template`, so a hostile app label such as `<script>alert(1)</script>` is shown as text and stays inert.
+
+The JSON report format is unchanged. No JSON fields were added; the HTML report uses only the fields that are already in `signet-<id>.json`.
 
 ---
 
@@ -149,6 +193,7 @@ Keys:
 | `d` / `u` | half page down / up |
 | `pgdn` / `pgup` | full page down / up |
 | `e` | export the JSON report to the current folder (`signet-<id>.json`) |
+| `w` | write the HTML report to the current folder (`signet-<id>.html`) |
 | `s` | scan another APK |
 | `?` | help overlay |
 | `q` | quit |
@@ -156,9 +201,18 @@ Keys:
 ## CLI (for scripts and pipelines)
 
 ```bash
-signet scan path/to/app.apk          # print a text report
-signet scan path/to/app.apk -json    # print the full JSON report
+signet scan path/to/app.apk              # print a text report
+signet scan path/to/app.apk -json        # print the full JSON report
+signet scan path/to/app.apk --html r.html  # text report + HTML report
+signet report path/to/app.apk            # HTML report from an APK -> signet-<id>.html
+signet report report.json --out r.html   # HTML report from a saved JSON report
 ```
+
+| Command | Option | Meaning |
+| --- | --- | --- |
+| `scan` | `-json`, `--json` | print the full report as JSON |
+| `scan` | `--html <file.html>` | also write the self-contained HTML report to this file (a folder gets `signet-<id>.html`) |
+| `report` | `--out <file.html>` | where to write the HTML report (default `signet-<id>.html`; a folder gets `signet-<id>.html`) |
 
 ## Fetch an APK (Play Store package)
 
@@ -188,24 +242,40 @@ The saved file is checked: it must be a valid APK for the package you asked for.
 ## Layout
 
 ```
-main.go                    CLI entry point (tui, scan, fetch)
-internal/arsc/arsc.go      Android resource table (resources.arsc) parser, resolves the app label
-internal/axml/axml.go      Android binary XML (AndroidManifest.xml) parser
-internal/fetch/fetch.go    APK fetch from a device (adb) or a mirror (APKPure, Aptoide)
-internal/scan/rules.go     permission explanations, tracker signatures, code patterns
-internal/scan/scan.go      APK reader (base, splits, DEX, native libraries), findings, scoring, report model
-internal/tui/tui.go        terminal UI (Bubble Tea)
-internal/testapk/          builds a small APK in memory for the tests
-docs/screens/              README screenshots
+main.go                         CLI entry point (tui, scan, report, fetch)
+internal/arsc/arsc.go           Android resource table (resources.arsc) parser, resolves the app label
+internal/axml/axml.go           Android binary XML (AndroidManifest.xml) parser
+internal/fetch/fetch.go         APK fetch from a device (adb) or a mirror (APKPure, Aptoide)
+internal/report/report.go       HTML report writer (html/template, no network)
+internal/report/report.html     HTML report template with inline CSS and print stylesheet
+internal/scan/rules.go          permission explanations, tracker signatures, code patterns
+internal/scan/scan.go           APK reader (base, splits, DEX, native libraries), findings, scoring, report model
+internal/tui/tui.go             terminal UI (Bubble Tea)
+internal/testapk/               builds a small APK in memory for the tests
+docs/screens/                   README screenshots
+.github/workflows/ci.yml        go vet and go test ./... on Go 1.22 (push and pull request)
+.github/workflows/release.yml   release on v* tags with GoReleaser
+.goreleaser.yaml                builds linux, darwin and windows (amd64, arm64) + checksums.txt
+install.sh                      Linux/macOS installer (curl | sh)
 ```
 
-Tests build their own small APK, so `go test ./...` works on a fresh clone without any APK files.
+Tests build their own small APK, so `go test ./...` works on a fresh clone without any APK files. The report tests use a fixed report and check the HTML content and escaping.
+
+## Releases
+
+Push a tag that starts with `v` (for example `v1.0.0`). The release workflow runs GoReleaser and publishes:
+
+- `signet_<version>_<os>_<arch>.tar.gz` for Linux and macOS (`amd64`, `arm64`), and `.zip` for Windows.
+- `checksums.txt` with the SHA-256 of each archive.
+
+`install.sh` reads the latest release from GitHub, checks the archive against `checksums.txt`, and installs the binary.
 
 ## Notes
 
 - The report id is the first 12 hex characters of the base APK SHA-256.
 - The signer check reads the certificate from the APK Signing Block (v2/v3) or the v1 JAR signature. It shows the certificate but does not verify the signature. A different signer between a phone copy and a mirror copy is reported as a high finding. An expired certificate and a signer shared with other scanned apps are low findings. The signer history is kept in the Signet config folder (`signers.json`); set `SIGNET_HISTORY` to use another file. If the Signet history file does not exist yet, Signet reads and updates the old `apkscan/signers.json` file in the config folder instead, so scans from before the rename still count.
-- JSON fields for auditors: each finding has `evidence` (file, match, snippet), and `risk.breakdown` lists the score parts. When the parts add up to more than 100, the score is capped at 100.
+- JSON fields for auditors: each finding has `evidence` (file, match, snippet), and `risk.breakdown` lists the score parts. When the parts add up to more than 100, the score is capped at 100. The JSON schema is unchanged; the HTML report adds no fields.
+- The HTML report is safe to open offline: inline CSS only, no scripts, no external files, and every value is escaped with `html/template`. In the TUI, `e` still writes JSON and `w` writes HTML.
 - In the score and the sensitive permission count, a normal permission with weight 0 (internet, network state, vibration) is not counted as sensitive. It is still listed with its explanation.
 - Split APKs are found in the sibling `<name>-splits/` folder that `fetch` creates. A split that cannot be read is reported as a low finding.
 - Limits: DEX and `.so` files read up to 80 MB each; manifest up to 8 MB; `resources.arsc` up to 64 MB.

@@ -230,10 +230,24 @@ func TestReportTabsAndExport(t *testing.T) {
 		t.Errorf("export file missing package, breakdown or evidence")
 	}
 
+	// w writes the HTML report next to the JSON file.
+	m, _ = key(m, "w")
+	if m.statusErr {
+		t.Fatalf("HTML export failed: %s", m.status)
+	}
+	htmlOut := filepath.Join(m.exportDir, "signet-5a56e0e39cc4.html")
+	hb, err := os.ReadFile(htmlOut)
+	if err != nil {
+		t.Fatalf("HTML export file missing: %v", err)
+	}
+	if !strings.Contains(string(hb), "org.example.notes") || !strings.Contains(string(hb), "23/100") {
+		t.Errorf("HTML export missing package or score")
+	}
+
 	// Help overlay opens and closes
 	m, _ = key(m, "?")
-	if !m.showHelp || !strings.Contains(m.View(), "export the JSON report") {
-		t.Errorf("help overlay did not open")
+	if !m.showHelp || !strings.Contains(m.View(), "export the JSON report") || !strings.Contains(m.View(), "HTML report") {
+		t.Errorf("help overlay did not open or is missing HTML help")
 	}
 	m, _ = key(m, "x")
 	if m.showHelp {

@@ -796,7 +796,8 @@ func (m Model) viewReport() string {
 	full := styleKey.Render("1-6") + styleFooter.Render(" tabs  ") +
 		styleKey.Render("tab") + styleFooter.Render(" next  ") +
 		styleKey.Render("j/k") + styleFooter.Render(" scroll  ") +
-		styleKey.Render("e") + styleFooter.Render(" export  ") +
+		styleKey.Render("e") + styleFooter.Render(" json  ") +
+		styleKey.Render("w") + styleFooter.Render(" html  ") +
 		styleKey.Render("s") + styleFooter.Render(" menu  ") +
 		styleKey.Render("?") + styleFooter.Render(" help  ") +
 		styleKey.Render("q") + styleFooter.Render(" quit")
@@ -831,6 +832,7 @@ func helpView() string {
 		"  " + styleKey.Render("d / u") + styleMuted.Render("            half page down / up"),
 		"  " + styleKey.Render("pgdn / pgup") + styleMuted.Render("      full page down / up"),
 		"  " + styleKey.Render("e") + styleMuted.Render("                export the JSON report to the current folder"),
+		"  " + styleKey.Render("w") + styleMuted.Render("                write a self-contained HTML report to the current folder"),
 		"  " + styleKey.Render("s") + styleMuted.Render("                back to the main menu"),
 		"  " + styleKey.Render("?") + styleMuted.Render("                close this help"),
 		"  " + styleKey.Render("q") + styleMuted.Render("                quit"),

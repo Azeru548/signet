@@ -2,7 +2,8 @@
 // Usage:
 //
 //	signet tui [file.apk]        interactive terminal UI
-//	signet scan <file.apk> [-json]
+//	signet scan <file.apk> [-json] [-html <file.html>]
+//	signet report <report.json|app.apk> [--out <file.html>]
 //	signet fetch <package>       get a Play Store APK from a device or mirror
 package main
 
@@ -19,6 +20,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"signet/internal/fetch"
+	"signet/internal/report"
 	"signet/internal/scan"
 	"signet/internal/tui"
 )
@@ -28,7 +30,8 @@ func usage() {
 
 Usage:
   signet tui [file.apk]                interactive terminal UI (file picker or direct scan)
-  signet scan <file.apk> [-json]       scan one APK and print the report
+  signet scan <file.apk> [-json] [--html <file.html>]   scan one APK and print the report
+  signet report <report.json|app.apk> [--out <file.html>]   write a self-contained HTML report
   signet fetch <package> [options]     get an APK for a Play Store app (device pull or mirror; package name only)
 
 TUI keys:
@@ -38,10 +41,14 @@ TUI keys:
   phones: up/down select a phone · enter use it · r rescan · esc back
   phone apps: up/down select · enter pull from the phone and scan · r rescan · esc back
   fetching: esc cancel the download
-  1-6 tabs · tab next · j/k scroll · e export JSON · s scan another · ? help · q quit
+  1-6 tabs · tab next · j/k scroll · e export JSON · w export HTML · s scan another · ? help · q quit
 
 Options for scan:
-  -json    print the full report as JSON
+  -json, --json         print the full report as JSON
+  --html <file.html>    also write a self-contained HTML report to that file
+
+Options for report:
+  --out <file.html>     where to write the HTML (default signet-<id>.html)
 
 Options for fetch:
   -source auto|device|apkpure|aptoide  where to get the APK (default auto: device, then APKPure, then Aptoide)
@@ -59,6 +66,8 @@ func main() {
 		runTUI(os.Args[2:])
 	case "scan":
 		runScan(os.Args[2:])
+	case "report":
+		runReport(os.Args[2:])
 	case "fetch":
 		runFetch(os.Args[2:])
 	case "help", "-h", "--help":
@@ -92,17 +101,36 @@ func runTUI(args []string) {
 func runScan(args []string) {
 	// Accept flags in any order: "scan app.apk -json" and "scan -json app.apk".
 	asJSON := false
+	htmlOut := ""
 	var pos []string
-	for _, a := range args {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch a {
 		case "-json", "--json", "-json=true", "--json=true":
 			asJSON = true
 		case "-h", "--help", "-help":
 			usage()
 			os.Exit(0)
+		case "-html", "--html":
+			if i+1 >= len(args) {
+				fmt.Fprintf(os.Stderr, "error: %s needs a file path\n", a)
+				os.Exit(2)
+			}
+			i++
+			htmlOut = args[i]
 		default:
-			pos = append(pos, a)
+			if v, ok := strings.CutPrefix(a, "--html="); ok {
+				htmlOut = v
+			} else if v, ok := strings.CutPrefix(a, "-html="); ok {
+				htmlOut = v
+			} else {
+				pos = append(pos, a)
+			}
 		}
+	}
+	if htmlOut == "" && (strings.Contains(strings.Join(args, " "), "--html=") || strings.Contains(strings.Join(args, " "), "-html=")) {
+		fmt.Fprintln(os.Stderr, "error: --html needs a file path")
+		os.Exit(2)
 	}
 	if len(pos) < 1 {
 		fmt.Fprintln(os.Stderr, "error: give an APK file path")
@@ -115,6 +143,14 @@ func runScan(args []string) {
 		fmt.Fprintln(os.Stderr, "scan failed:", err)
 		os.Exit(1)
 	}
+	if htmlOut != "" {
+		dest := htmlReportPath(htmlOut, rep)
+		if err := report.WriteFile(dest, rep); err != nil {
+			fmt.Fprintln(os.Stderr, "HTML report failed:", err)
+			os.Exit(1)
+		}
+		fmt.Fprintln(os.Stderr, "Saved HTML report to", dest)
+	}
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -125,6 +161,96 @@ func runScan(args []string) {
 		return
 	}
 	printReport(rep)
+}
+
+// htmlReportPath turns --out into a file path. A folder gets the default name.
+func htmlReportPath(out string, rep *scan.Report) string {
+	if strings.TrimSpace(out) == "" {
+		return report.DefaultFilename(rep)
+	}
+	if st, err := os.Stat(out); err == nil && st.IsDir() {
+		return filepath.Join(out, report.DefaultFilename(rep))
+	}
+	return out
+}
+
+// isJSONReport guesses if the input is a saved JSON report rather than an APK.
+func isJSONReport(path string) bool {
+	if strings.EqualFold(filepath.Ext(path), ".json") {
+		return true
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	buf := make([]byte, 512)
+	n, _ := f.Read(buf)
+	return strings.HasPrefix(strings.TrimSpace(string(buf[:n])), "{")
+}
+
+// runReport writes an HTML report from a saved JSON report or an APK file.
+func runReport(args []string) {
+	out := ""
+	var pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "-h" || a == "--help" || a == "-help":
+			usage()
+			os.Exit(0)
+		case a == "--out" || a == "-out" || a == "-o":
+			if i+1 >= len(args) {
+				fmt.Fprintf(os.Stderr, "error: %s needs a file path\n", a)
+				os.Exit(2)
+			}
+			i++
+			out = args[i]
+		case strings.HasPrefix(a, "--out=") || strings.HasPrefix(a, "-out=") || strings.HasPrefix(a, "-o="):
+			_, out, _ = strings.Cut(a, "=")
+		case strings.HasPrefix(a, "-") && a != "-":
+			fmt.Fprintf(os.Stderr, "error: unknown option %s\n", a)
+			os.Exit(2)
+		default:
+			pos = append(pos, a)
+		}
+	}
+	if strings.TrimSpace(out) == "" && (strings.Contains(strings.Join(args, " "), "--out=") || strings.Contains(strings.Join(args, " "), "-out=") || strings.Contains(strings.Join(args, " "), "-o=")) {
+		fmt.Fprintln(os.Stderr, "error: --out needs a file path")
+		os.Exit(2)
+	}
+	if len(pos) != 1 {
+		fmt.Fprintln(os.Stderr, "error: give one report.json or APK file path")
+		os.Exit(2)
+	}
+	in := pos[0]
+	var rep *scan.Report
+	var err error
+	if isJSONReport(in) {
+		f, ferr := os.Open(in)
+		if ferr != nil {
+			fmt.Fprintln(os.Stderr, "report failed:", ferr)
+			os.Exit(1)
+		}
+		rep, err = report.DecodeJSON(f)
+		f.Close()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "report failed: not a valid Signet JSON report:", err)
+			os.Exit(1)
+		}
+	} else {
+		rep, err = scan.ScanFile(in)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "scan failed:", err)
+			os.Exit(1)
+		}
+	}
+	dest := htmlReportPath(out, rep)
+	if err := report.WriteFile(dest, rep); err != nil {
+		fmt.Fprintln(os.Stderr, "report failed:", err)
+		os.Exit(1)
+	}
+	fmt.Printf("Saved HTML report to %s\n", dest)
 }
 
 func printSigner(r *scan.Report) {

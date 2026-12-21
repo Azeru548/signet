@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ .Name }} — Signet privacy report</title>
+<style>
+:root {
+  --accent: #2743e3;
+  --ink: #16161a;
+  --muted: #5b5b66;
+  --line: #d9dbe3;
+  --panel: #f5f6fa;
+  --high: #c0262d;
+  --high-bg: #fdecec;
+  --med: #a15c07;
+  --med-bg: #fff4e0;
+  --low: #2f5f9e;
+  --low-bg: #eaf2fd;
+  --ok: #17794a;
+  --ok-bg: #e8f7ef;
+}
+* { box-sizing: border-box; }
+html { background: #eef0f5; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: #eef0f5;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+.page {
+  max-width: 980px;
+  margin: 24px auto;
+  padding: 32px 36px 28px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+h1 { font-size: 30px; line-height: 1.15; margin: 8px 0 2px; letter-spacing: -0.01em; }
+h2 { font-size: 17px; margin: 28px 0 10px; padding-bottom: 5px; border-bottom: 1px solid var(--line); }
+h3 { font-size: 15px; margin: 0; }
+p { margin: 6px 0; }
+.mono, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+.mono { font-size: 0.88em; word-break: break-all; }
+.top { padding-bottom: 14px; border-bottom: 2px solid var(--accent); }
+.brand { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mark {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 700;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+.tag { color: var(--muted); font-size: 12.5px; }
+.pkg { color: var(--muted); font-size: 14px; margin: 0 0 8px; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0; font-size: 12.5px; color: var(--muted); }
+.meta div { display: flex; gap: 5px; }
+.meta dt { font-weight: 600; color: var(--ink); }
+.meta dd { margin: 0; }
+
+.risk {
+  display: flex;
+  gap: 22px;
+  align-items: flex-start;
+  padding: 16px 18px;
+  margin-top: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.score-box { flex: 0 0 118px; text-align: center; }
+.score { font-size: 34px; font-weight: 800; line-height: 1.05; }
+.score-max { font-size: 15px; color: var(--muted); font-weight: 600; }
+.level { display: inline-block; margin-top: 4px; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; border: 1px solid currentColor; }
+.level-low { color: var(--ok); background: var(--ok-bg); }
+.level-moderate { color: var(--med); background: var(--med-bg); }
+.level-high, .level-critical { color: var(--high); background: var(--high-bg); }
+.level-unknown { color: var(--muted); background: #fff; }
+progress.score-bar { width: 100%; height: 7px; margin-top: 8px; accent-color: var(--accent); display: block; }
+.summary { margin: 0; font-size: 14px; }
+.summary strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 2px; }
+
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+td.num, th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+tfoot td { font-weight: 700; border-bottom: none; border-top: 1px solid var(--ink); }
+.breakdown td:first-child { width: auto; }
+
+.badge { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; }
+.badge-high { color: var(--high); background: var(--high-bg); }
+.badge-medium { color: var(--med); background: var(--med-bg); }
+.badge-low { color: var(--low); background: var(--low-bg); }
+.badge-other { color: var(--muted); background: var(--panel); }
+.badge-dangerous { color: var(--high); background: var(--high-bg); }
+.badge-ok { color: var(--ok); background: var(--ok-bg); }
+
+.finding { padding: 11px 13px; margin-bottom: 8px; border: 1px solid var(--line); border-left: 4px solid var(--muted); border-radius: 8px; background: #fff; }
+.finding.sev-high { border-left-color: var(--high); }
+.finding.sev-medium { border-left-color: var(--med); }
+.finding.sev-low { border-left-color: var(--low); }
+.finding-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.finding p { margin: 4px 0 0; font-size: 13.5px; }
+.evidence { margin-top: 8px; padding: 7px 9px; background: var(--panel); border-radius: 6px; font-size: 12.5px; }
+.ev-title { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 3px; }
+.evidence ul { margin: 0; padding-left: 16px; }
+.evidence li { margin: 3px 0; }
+.ev-file { font-weight: 700; }
+.ev-match { margin-left: 6px; padding: 1px 4px; background: #fff; border: 1px solid var(--line); border-radius: 3px; font-size: 11.5px; word-break: break-all; }
+.ev-snippet { display: block; color: var(--muted); word-break: break-word; }
+
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 24px; margin: 0; }
+.facts div { min-width: 0; }
+.facts dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.facts dd { margin: 1px 0 0; font-size: 13.5px; word-break: break-word; }
+.note { font-size: 12.5px; color: var(--muted); }
+.callout { padding: 8px 11px; border-radius: 7px; font-size: 13px; margin: 8px 0 0; }
+.callout.bad { color: var(--high); background: var(--high-bg); border: 1px solid #f3c2c4; }
+.empty { color: var(--muted); font-size: 13.5px; font-style: italic; }
+
+.perms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
+.perm { padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
+.perm.is-dangerous { border-color: #f0c4c6; background: #fffafa; }
+.perm-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.perm-label { font-weight: 700; font-size: 13.5px; }
+.perm-name { color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+.perm-why { font-size: 12.5px; margin-top: 3px; }
+
+.list { margin: 0; padding-left: 18px; font-size: 13.5px; }
+.list li { margin: 3px 0; word-break: break-word; }
+.domain-cols { columns: 3; column-gap: 26px; }
+.domain-cols li { break-inside: avoid; }
+.cleartext { margin-top: 10px; padding: 9px 11px; border: 1px solid #f3c2c4; background: #fffafa; border-radius: 7px; }
+.cleartext h3 { font-size: 12px; color: var(--high); text-transform: uppercase; letter-spacing: 0.05em; }
+
+.limits { margin-top: 28px; padding-top: 12px; border-top: 2px solid var(--ink); font-size: 12.5px; }
+.limits h2 { margin: 0 0 6px; border-bottom: none; padding: 0; font-size: 14px; }
+.limits ul { margin: 0; padding-left: 18px; }
+.limits li { margin: 3px 0; }
+
+@page { size: A4; margin: 11mm; }
+@media print {
+  html, body { background: #fff; }
+  body { font-size: 8.4pt; line-height: 1.3; }
+  .page { max-width: none; margin: 0; padding: 0; border: none; border-radius: 0; }
+  .top { padding-bottom: 2mm; margin-bottom: 2mm; border-bottom-width: 1.4pt; }
+  h1 { font-size: 16pt; margin: 1mm 0 0; }
+  .pkg { font-size: 8.6pt; margin-bottom: 1mm; }
+  .meta { font-size: 7.4pt; gap: 1px 12px; }
+  h2 { font-size: 10.5pt; margin: 3mm 0 1.2mm; padding-bottom: 0.6mm; break-after: avoid; page-break-after: avoid; }
+  h3 { font-size: 8.8pt; }
+  .risk { gap: 4mm; padding: 2mm 2.5mm; margin-top: 2mm; border-radius: 1.5mm; break-inside: avoid; page-break-inside: avoid; }
+  .score-box { flex-basis: 24mm; }
+  .score { font-size: 19pt; }
+  .score-max { font-size: 9pt; }
+  .level { font-size: 7pt; margin-top: 0.5mm; }
+  .summary { font-size: 8.2pt; }
+  .summary strong { font-size: 6.8pt; }
+  table { font-size: 7.8pt; }
+  th, td { padding: 0.7mm 1.2mm; }
+  th { font-size: 6.6pt; }
+  .badge { font-size: 6.4pt; padding: 0.2mm 1mm; border: 0.4pt solid currentColor; }
+  .finding { padding: 1.4mm 2mm; margin-bottom: 1.3mm; break-inside: avoid; page-break-inside: avoid; border-radius: 1.2mm; border-left-width: 2.5pt; }
+  .finding p { font-size: 7.8pt; margin-top: 0.5mm; }
+  .evidence { margin-top: 1mm; padding: 1mm 1.5mm; font-size: 7pt; border-radius: 1mm; }
+  .ev-title { font-size: 6.2pt; margin-bottom: 0.3mm; }
+  .evidence li, .evidence li { margin: 0.2mm 0; }
+  .ev-match { font-size: 6.6pt; }
+  .facts { gap: 1mm 5mm; }
+  .facts dt { font-size: 6.4pt; }
+  .facts dd { font-size: 7.8pt; }
+  .note, .empty { font-size: 7.2pt; }
+  .callout { padding: 1mm 1.5mm; font-size: 7.5pt; margin-top: 1mm; }
+  .perms { columns: 2; column-gap: 4mm; display: block; }
+  .perm { padding: 1.1mm 1.6mm; margin-bottom: 1.3mm; break-inside: avoid; page-break-inside: avoid; border-radius: 1.2mm; }
+  .perm-label { font-size: 7.8pt; }
+  .perm-name { font-size: 6.4pt; }
+  .perm-why { font-size: 7.2pt; margin-top: 0.3mm; }
+  .list { font-size: 7.6pt; padding-left: 4mm; }
+  .list li { margin: 0.3mm 0; break-inside: avoid; }
+  .domain-cols { columns: 3; column-gap: 5mm; }
+  .cleartext { margin-top: 1.5mm; padding: 1mm 1.5mm; border-radius: 1.2mm; break-inside: avoid; }
+  .cleartext h3 { font-size: 6.8pt; }
+  .limits { margin-top: 3mm; padding-top: 1.2mm; font-size: 7.2pt; }
+  .limits h2 { font-size: 8.4pt; }
+  .limits li { margin: 0.3mm 0; }
+}
+</style>
+</head>
+<body>
+<main class="page">
+
+<header class="top">
+  <div class="brand"><span class="mark">SIGNET</span><span class="tag">Static APK privacy report</span></div>
+  <h1>{{ .Name }}</h1>
+  <p class="pkg">{{ if .Package }}{{ .Package }}{{ else }}No package name{{ end }}</p>
+  <dl class="meta">
+    <div><dt>Version</dt><dd>{{ .Version }}</dd></div>
+    <div><dt>Scan date</dt><dd>{{ .ScanDate }}</dd></div>
+    <div><dt>Report ID</dt><dd class="mono">{{ .Report.ID }}</dd></div>
+    <div><dt>File</dt><dd>{{ .Report.FileName }} ({{ .FileSize }})</dd></div>
+    <div><dt>SHA-256</dt><dd class="mono">{{ .Report.SHA256 }}</dd></div>
+  </dl>
+</header>
+
+<section class="risk">
+  <div class="score-box">
+    <div class="score">{{ .Report.Risk.Score }}/100</div>
+    <span class="level level-{{ levelClass .Report.Risk.Level }}">{{ .Report.Risk.Level }}</span>
+    <progress class="score-bar" value="{{ .Report.Risk.Score }}" max="100"></progress>
+  </div>
+  <p class="summary"><strong>Risk summary</strong>{{ .Report.Risk.Summary }}</p>
+</section>
+
+<section>
+  <h2>Score breakdown</h2>
+  <table class="breakdown">
+    <thead><tr><th>What adds points</th><th class="num">Points</th></tr></thead>
+    <tbody>
+      {{ range .Breakdown }}<tr><td>{{ .Label }}</td><td class="num">+{{ .Points }}</td></tr>
+      {{ else }}<tr><td colspan="2" class="empty">No points. Nothing risky was found.</td></tr>{{ end }}
+    </tbody>
+    {{ if .Breakdown }}
+    <tfoot><tr><td>Score{{ if .Capped }} (raw total {{ .BreakdownTotal }} points, capped at 100){{ end }}</td><td class="num">{{ .Report.Risk.Score }} / 100</td></tr></tfoot>
+    {{ end }}
+  </table>
+</section>
+
+<section>
+  <h2>Findings ({{ len .Findings }})</h2>
+  {{ range .Findings }}
+  <article class="finding sev-{{ .SeverityClass }}">
+    <div class="finding-head"><span class="badge badge-{{ .SeverityClass }}">{{ .Severity }}</span><h3>{{ .Title }}</h3></div>
+    <p>{{ .Detail }}</p>
+    {{ if .Evidence }}
+    <div class="evidence">
+      <div class="ev-title">Evidence</div>
+      <ul>
+        {{ range .Evidence }}<li><span class="ev-file">{{ .File }}</span>{{ if .Match }}<code class="ev-match">{{ .Match }}</code>{{ end }}{{ if .Snippet }}<span class="ev-snippet">{{ .Snippet }}</span>{{ end }}</li>{{ end }}
+      </ul>
+    </div>
+    {{ end }}
+  </article>
+  {{ else }}
+  <p class="empty">No findings.</p>
+  {{ end }}
+</section>
+
+<section>
+  <h2>Signer</h2>
+  {{ if .Report.Signer }}
+  {{ with .Report.Signer }}
+  <dl class="facts">
+    <div><dt>Signed by</dt><dd>{{ .Subject }}</dd></div>
+    <div><dt>Certificate SHA-256</dt><dd class="mono">{{ .SHA256 }}</dd></div>
+    <div><dt>Valid from</dt><dd>{{ .NotBefore }}</dd></div>
+    <div><dt>Valid to</dt><dd>{{ .NotAfter }}{{ if .Expired }} <span class="badge badge-dangerous">expired</span>{{ end }}</dd></div>
+    <div><dt>Signature scheme</dt><dd>{{ .Scheme }}</dd></div>
+  </dl>
+  {{ end }}
+  {{ if .Copies }}
+  <h3 style="margin-top:10px">Other copies of this app</h3>
+  <table class="copies">
+    <thead><tr><th>Copy</th><th>Certificate SHA-256</th><th>Compare</th></tr></thead>
+    <tbody>
+      {{ range .Copies }}<tr><td>{{ .Label }}</td><td class="mono">{{ .SHA256 }}</td><td>{{ if .Same }}<span class="badge badge-ok">same signer</span>{{ else }}<span class="badge badge-high">different signer</span>{{ end }}</td></tr>{{ end }}
+    </tbody>
+  </table>
+  {{ end }}
+  {{ if .SignerMismatch }}
+  <p class="callout bad">The copies do not all have the same signer. The phone copy and the mirror copy differ (or two mirrors differ). A copy from another source may not be the same app build.</p>
+  {{ else if .Copies }}
+  <p class="note">All compared copies of this app have the same signer.</p>
+  {{ end }}
+  {{ with .Report.Signer }}{{ if .SharedWith }}
+  <p class="note">Also signs: {{ range $i, $p := .SharedWith }}{{ if $i }}, {{ end }}{{ $p }}{{ end }}</p>
+  {{ end }}{{ end }}
+  {{ else }}
+  <p class="empty">No signing certificate was found in this APK.</p>
+  {{ end }}
+</section>
+
+<section>
+  <h2>Permissions ({{ len .Permissions }}{{ if .DangerousCount }}, {{ .DangerousCount }} dangerous{{ end }})</h2>
+  {{ if .Permissions }}
+  <div class="perms">
+    {{ range .Permissions }}
+    <div class="perm{{ if .Dangerous }} is-dangerous{{ end }}">
+      <div class="perm-head"><span class="perm-label">{{ .Label }}</span>{{ if .Dangerous }}<span class="badge badge-dangerous">dangerous</span>{{ end }}</div>
+      <div class="perm-name mono">{{ .Name }}</div>
+      <div class="perm-why">{{ .Why }}</div>
+    </div>
+    {{ end }}
+  </div>
+  {{ else }}
+  <p class="empty">No permissions were found.</p>
+  {{ end }}
+</section>
+
+<section>
+  <h2>Trackers ({{ len .Report.Trackers }})</h2>
+  {{ if .Report.Trackers }}
+  <ul class="list">
+    {{ range .Report.Trackers }}<li><strong>{{ .Name }}</strong> <span class="mono note">{{ .Evidence }}</span></li>{{ end }}
+  </ul>
+  {{ else }}
+  <p class="empty">No known tracking or ad libraries were found.</p>
+  {{ end }}
+</section>
+
+<section>
+  <h2>Network</h2>
+  <h3>Domains in the app code ({{ len .Report.Domains }})</h3>
+  {{ if .Report.Domains }}
+  <ul class="list domain-cols">
+    {{ range .Report.Domains }}<li class="mono">{{ . }}</li>{{ end }}
+  </ul>
+  {{ else }}
+  <p class="empty">No domains were found.</p>
+  {{ end }}
+  {{ if .Report.CleartextURLs }}
+  <div class="cleartext">
+    <h3>Unencrypted http:// addresses ({{ len .Report.CleartextURLs }})</h3>
+    <ul class="list">
+      {{ range .Report.CleartextURLs }}<li class="mono">{{ . }}</li>{{ end }}
+    </ul>
+  </div>
+  {{ end }}
+</section>
+
+<section>
+  <h2>Manifest and file facts</h2>
+  <dl class="facts">
+    <div><dt>Package</dt><dd>{{ if .Report.App.Package }}{{ .Report.App.Package }}{{ else }}—{{ end }}</dd></div>
+    <div><dt>App label</dt><dd>{{ if .Report.App.Label }}{{ .Report.App.Label }}{{ else }}—{{ end }}</dd></div>
+    <div><dt>Version name</dt><dd>{{ if .Report.App.VersionName }}{{ .Report.App.VersionName }}{{ else }}—{{ end }}</dd></div>
+    <div><dt>Version code</dt><dd>{{ if .Report.App.VersionCode }}{{ .Report.App.VersionCode }}{{ else }}—{{ end }}</dd></div>
+    <div><dt>Minimum SDK</dt><dd>{{ if .Report.App.MinSDK }}{{ .Report.App.MinSDK }}{{ else }}—{{ end }}</dd></div>
+    <div><dt>Target SDK</dt><dd>{{ if .Report.App.TargetSDK }}{{ .Report.App.TargetSDK }}{{ else }}—{{ end }}</dd></div>
+    <div><dt>Debuggable</dt><dd>{{ if .Report.App.Debuggable }}yes{{ else }}no{{ end }}</dd></div>
+    <div><dt>Allow backup</dt><dd>{{ if .Report.App.AllowBackup }}{{ .Report.App.AllowBackup }}{{ else }}—{{ end }}</dd></div>
+    <div><dt>Cleartext traffic</dt><dd>{{ if .Report.App.CleartextTraffic }}{{ .Report.App.CleartextTraffic }}{{ else }}—{{ end }}</dd></div>
+    <div><dt>Exported components</dt><dd>{{ len .Report.App.Exported }}</dd></div>
+    <div><dt>Accessibility services</dt><dd>{{ len .Report.App.Accessibility }}</dd></div>
+    <div><dt>Device admin receivers</dt><dd>{{ len .Report.App.DeviceAdmin }}</dd></div>
+    <div><dt>Split APKs scanned</dt><dd>{{ len .Report.SplitFiles }}</dd></div>
+    <div><dt>Native libraries</dt><dd>{{ len .Report.NativeLibs }}</dd></div>
+    <div><dt>DEX files</dt><dd>{{ .Report.Stats.DEXFiles }}</dd></div>
+    <div><dt>Scan time</dt><dd>{{ .Report.Stats.ScanMillis }} ms</dd></div>
+  </dl>
+  {{ if .Report.App.Exported }}
+  <h3 style="margin-top:12px">Exported components</h3>
+  <ul class="list">{{ range .Report.App.Exported }}<li class="mono">{{ . }}</li>{{ end }}</ul>
+  {{ end }}
+  {{ if .Report.App.Accessibility }}
+  <h3 style="margin-top:12px">Accessibility services</h3>
+  <ul class="list">{{ range .Report.App.Accessibility }}<li class="mono">{{ . }}</li>{{ end }}</ul>
+  {{ end }}
+  {{ if .Report.App.DeviceAdmin }}
+  <h3 style="margin-top:12px">Device admin receivers</h3>
+  <ul class="list">{{ range .Report.App.DeviceAdmin }}<li class="mono">{{ . }}</li>{{ end }}</ul>
+  {{ end }}
+  {{ if .Report.SplitFiles }}
+  <h3 style="margin-top:12px">Split APKs</h3>
+  <ul class="list">{{ range .Report.SplitFiles }}<li class="mono">{{ . }}</li>{{ end }}</ul>
+  {{ end }}
+  {{ if .Report.NativeLibs }}
+  <h3 style="margin-top:12px">Native libraries</h3>
+  <ul class="list">{{ range .Report.NativeLibs }}<li class="mono">{{ . }}</li>{{ end }}</ul>
+  {{ end }}
+</section>
+
+<footer class="limits">
+  <h2>Method and limits</h2>
+  <ul>
+    <li><strong>Static analysis only.</strong> Signet reads the APK file. The app is never installed or run.</li>
+    <li><strong>A clean report is not a guarantee.</strong> Permissions and code signs are hints, not proof of behaviour. Some behaviour only shows in a sandbox or on a phone.</li>
+    <li><strong>The signer certificate is shown, but its signature is not verified.</strong> Compare the SHA-256 fingerprint with the maker's published fingerprint when that matters.</li>
+    <li><strong>One file, no network.</strong> This report has inline CSS only and no scripts. It renders offline.</li>
+  </ul>
+</footer>
+
+</main>
+</body>
+</html>
