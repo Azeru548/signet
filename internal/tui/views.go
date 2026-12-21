@@ -54,6 +54,12 @@ func (m Model) View() string {
 		return m.viewFetching()
 	case stateScanning:
 		return m.viewScanning()
+	case stateBatchInput:
+		return m.viewBatchInput()
+	case stateBatchRunning:
+		return m.viewBatchRunning()
+	case stateBatchDone:
+		return m.viewBatchDone()
 	case stateError:
 		return m.viewError()
 	default:
@@ -186,14 +192,15 @@ func (m Model) viewLanding() string {
 	if compact {
 		foot = styleKey.Render("↑/↓") + styleFooter.Render(" move  ") +
 			styleKey.Render("enter") + styleFooter.Render(" choose  ") +
-			styleKey.Render("1-4") + styleFooter.Render(" jump  ") +
+			styleKey.Render("1-5") + styleFooter.Render(" jump  ") +
 			styleKey.Render("q") + styleFooter.Render(" quit")
 	} else {
 		foot = styleKey.Render("↑/↓") + styleFooter.Render(" move  ") +
 			styleKey.Render("enter") + styleFooter.Render(" choose  ") +
-			styleKey.Render("1-4") + styleFooter.Render(" jump  ") +
+			styleKey.Render("1-5") + styleFooter.Render(" jump  ") +
 			styleKey.Render("f") + styleFooter.Render(" fetch  ") +
 			styleKey.Render("d") + styleFooter.Render(" phone  ") +
+			styleKey.Render("b") + styleFooter.Render(" batch  ") +
 			styleKey.Render("q") + styleFooter.Render(" quit")
 	}
 
@@ -443,6 +450,111 @@ func (m Model) viewDeviceApps() string {
 	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
 }
 
+// ── Batch screens ───────────────────────────────────────────────────
+
+func (m Model) viewBatchInput() string {
+	head := screenTop("BATCH SCAN", "")
+	subW := m.width - 3
+	if subW < 20 {
+		subW = 20
+	}
+	sub := indent(wrapTrim("Scan a list of apps in one run. Type the path to a targets list file: one package name or app name per line. Output goes to out/.", subW), " ")
+	field := panel("LIST FILE",
+		m.batchInput.View()+"\n\n"+styleFaint.Render("Example: samples/nigeria-loan-apps-2026.txt"), minInt(m.width-2, 72))
+	stat := ""
+	if m.status != "" {
+		st := styleOk
+		if m.statusErr {
+			st = styleHigh
+		}
+		stat = "\n" + lipgloss.NewStyle().Padding(0, 1).Render(st.Render(m.status))
+	}
+	foot := " " + styleKey.Render("enter") + styleFooter.Render(" start the batch  ") +
+		styleKey.Render("esc") + styleFooter.Render(" menu  ") +
+		styleKey.Render("ctrl+c") + styleFooter.Render(" quit")
+	return head + "\n" + sub + stat + "\n" + " " + lipgloss.NewStyle().Padding(0, 0).Render(field) + "\n\n" + foot
+}
+
+// batchLinesView shows the last few status lines of the batch run.
+func (m Model) batchLinesView(max int) string {
+	if max < 1 {
+		max = 1
+	}
+	width := 86
+	if m.width > 0 && m.width-12 < width {
+		width = maxInt(24, m.width-12)
+	}
+	lines := m.batchLines
+	start := 0
+	if len(lines) > max {
+		start = len(lines) - max
+	}
+	var b strings.Builder
+	for i := start; i < len(lines); i++ {
+		if i > start {
+			b.WriteString("\n")
+		}
+		b.WriteString(clip(lines[i], width))
+	}
+	if len(lines) > max {
+		b.WriteString("\n" + styleFaint.Render(fmt.Sprintf("showing the last %d of %d lines", max, len(lines))))
+	}
+	return b.String()
+}
+
+func (m Model) viewBatchRunning() string {
+	title := "Batch scan: " + filepath.Base(m.batchPath)
+	hint := "Each app is fetched, scanned and saved in out/. This can take a few minutes."
+	if m.batchStopping {
+		title = "Stopping batch scan"
+		hint = "Stopping the run. Apps that already finished are kept."
+	}
+	rows := 8
+	if m.height > 0 {
+		rows = clampInt(m.height-18, 2, 8)
+	}
+	body := m.spinner.View() + " " + styleHero.Render(title) + "\n" + styleMuted.Render(hint)
+	if len(m.batchLines) > 0 {
+		body += "\n\n" + m.batchLinesView(rows)
+	}
+	head := styleKicker.Render("BATCH") + "\n\n"
+	if m.hideKicker() {
+		head = ""
+	}
+	box := m.boxFor().Render(head + body + "\n\n" + styleKey.Render("esc") + styleFooter.Render(" cancel"))
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
+}
+
+func (m Model) viewBatchDone() string {
+	head := screenTop("BATCH SCAN", filepath.Base(m.batchPath))
+	var b strings.Builder
+	if m.batchSummary != nil {
+		c := m.batchSummary.Counts
+		b.WriteString(styleTitle.Render("Batch finished") + "\n\n")
+		b.WriteString(fmt.Sprintf("%d targets: %d ok, %d needs review, %d failed.\n", m.batchSummary.SampleSize, c.OK, c.NeedsReview, c.Failed))
+		outDir := m.batchOutDir
+		if outDir == "" {
+			outDir = "out"
+		}
+		b.WriteString(styleFaint.Render("Open "+outDir+"/index.html in a browser to see the table and score bands.") + "\n")
+		b.WriteString(styleFaint.Render("Full rows: "+outDir+"/summary.json") + "\n")
+	}
+	if m.status != "" {
+		b.WriteString("\n" + styleMed.Render(m.status) + "\n")
+	}
+	if len(m.batchLines) > 0 {
+		rows := 10
+		if m.height > 0 {
+			rows = clampInt(m.height-22, 2, 10)
+		}
+		b.WriteString("\n" + m.batchLinesView(rows) + "\n")
+	}
+	foot := "\n\n" + styleKey.Render("enter") + styleFooter.Render(" menu  ") +
+		styleKey.Render("q") + styleFooter.Render(" quit")
+	box := m.boxFor().Render(strings.TrimRight(b.String(), "\n") + foot)
+	return head + "\n" + box
+}
+
 // ── Working screens ─────────────────────────────────────────────────
 
 func (m Model) viewFetching() string {
@@ -521,11 +633,15 @@ func (m Model) viewError() string {
 	if m.err != nil {
 		msg = m.err.Error()
 	}
+	title := m.errTitle
+	if title == "" {
+		title = "Scan failed"
+	}
 	inner := 60
 	if m.width > 0 && m.width-8 < inner {
 		inner = maxInt(24, m.width-8)
 	}
-	body := styleHigh.Render("Scan failed") + "\n\n" +
+	body := styleHigh.Render(title) + "\n\n" +
 		lipgloss.NewStyle().Width(inner).Render(msg) + "\n\n" +
 		styleMuted.Render("Press any key to go back to the menu, or q to quit.")
 	box := m.boxFor().Render(body)

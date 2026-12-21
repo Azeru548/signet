@@ -46,7 +46,8 @@ go build -o signet .
 ```
 
 ```bash
-signet tui                 # opens the landing menu
+signet                     # opens the landing menu
+signet tui                 # same as above
 signet tui app.apk         # scans that file right away
 ```
 
@@ -165,21 +166,24 @@ The JSON report format is unchanged. No JSON fields were added; the HTML report 
 
 Screens:
 
-1. **Landing screen** — big SIGNET banner, a one-line explanation and a menu: Scan an APK file, Fetch an app by name or package, Apps on a connected phone, Quit. Move with `↑`/`↓` (or `j`/`k`) and press enter, or press `1`–`4`. The shortcuts `s`, `f` and `d` also work, and `esc` from any screen returns here.
+1. **Landing screen** — big SIGNET banner, a one-line explanation and a menu: Scan an APK file, Fetch an app by name or package, Apps on a connected phone, Batch scan a list of apps, Quit. Move with `↑`/`↓` (or `j`/`k`) and press enter, or press `1`–`5`. The shortcuts `s`, `f`, `d` and `b` also work, and `esc` from any screen returns here.
 2. **File picker** — walk folders, pick an APK with enter. Press `f` to fetch a Play Store app instead, or `d` to list the apps on a connected phone.
 3. **Fetch input** — type a package name (for example `com.whatsapp`) and press enter to fetch it, or type part of an app name (for example `whatsapp`) and press enter to search Aptoide.
 4. **Aptoide matches** — lists the Aptoide matches with app name, package and version. Move with `↑`/`↓` (or `j`/`k`), press enter to pick one, or `esc` to go back to the input.
 5. **Phone apps** — press `d` on the menu or the picker to list the third-party apps installed on a connected phone (over `adb`; system apps are hidden). If more than one phone is ready, a **choose a phone** screen lists their serials first. Phones that are unauthorized or offline are shown as a note and cannot be picked. With one ready phone this step is skipped. Press enter on an app to pull it from that phone and scan it. `r` scans for phones and reloads the apps. If `adb` is missing, no phone is found, or no phone is ready, the screen shows why.
 6. **Fetching** — spinner and a download progress bar with percent and MB counts, then **Scanning** while the APK is read.
-7. **Report** — six tabs: Overview, Permissions, Trackers, Network, Manifest, Raw JSON.
+7. **Batch scan** — pick **Batch scan a list of apps** on the menu (or press `b`). Type the path to a targets list file (for example `samples/nigeria-loan-apps-2026.txt`) and press enter. The run uses the default options: output folder `out/`, 4 apps at once, 5 minutes per app, and the APK cache. One status line per app shows as it finishes. Press `esc` to stop the run; apps that already finished are kept. When it ends, the screen shows the counts (ok, needs review, failed) and the paths of `out/index.html` and `out/summary.json`. Open `out/index.html` in a browser to read the table. Press enter to go back to the menu.
+8. **Report** — six tabs: Overview, Permissions, Trackers, Network, Manifest, Raw JSON.
 
 Keys:
 
 | Key | Action |
 | --- | --- |
-| `↑` / `↓`, `j` / `k`, `enter`, `1`–`4` | on the landing screen: move the menu, run the item, or jump with a number |
+| `↑` / `↓`, `j` / `k`, `enter`, `1`–`5` | on the landing screen: move the menu, run the item, or jump with a number |
 | `f` | on the landing screen or the picker: type a package name or app name, get the APK and scan it |
 | `d` | on the landing screen or the picker: list the third-party apps installed on a connected phone |
+| `b` | on the landing screen: batch scan a targets list file |
+| `enter` / `esc` | on the batch screens: start the batch from the typed list path / go back to the menu. While it runs, `esc` stops the run |
 | `↑` / `↓`, `j` / `k` | in the phone picker, phone apps and Aptoide matches: move the selection |
 | `enter` / `esc` | in the phone picker: use the selected phone / go back to the picker. In the phone apps: pull the selected app from that phone and scan it / go back to the picker |
 | `r` | in the phone picker and phone apps: scan for phones again and reload the list |
@@ -241,7 +245,7 @@ The saved file is checked: it must be a valid APK for the package you asked for.
 
 ## Batch scan
 
-`signet batch` scans a whole list of apps, one per run:
+`signet batch` scans a whole list of apps, one per run. You can also run it from the TUI menu item **Batch scan a list of apps** (key `b`), which uses the default options. From the terminal:
 
 ```bash
 signet batch targets.txt -o out/ -j 4

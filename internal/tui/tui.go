@@ -18,6 +18,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"signet/internal/batch"
 	"signet/internal/fetch"
 	"signet/internal/report"
 	"signet/internal/scan"
@@ -39,6 +40,9 @@ const (
 	stateScanning
 	stateReport
 	stateError
+	stateBatchInput
+	stateBatchRunning
+	stateBatchDone
 )
 
 // Where a fetch was started from, so cancel can go back there.
@@ -58,6 +62,7 @@ var landingItems = []struct {
 	{"Scan an APK file", "Pick an .apk on this computer and inspect it"},
 	{"Fetch an app by name or package", "Search Aptoide or pull it from a phone, then scan"},
 	{"Apps on a connected phone", "List the apps you installed on a phone (adb)"},
+	{"Batch scan a list of apps", "Scan a whole targets list and write out/index.html"},
 	{"Quit", "Close Signet"},
 }
 
@@ -142,6 +147,22 @@ type scanDoneMsg struct {
 	path string
 }
 
+// batchLineMsg is one status line from a batch run.
+type batchLineMsg struct {
+	line string
+	ch   chan string
+}
+
+// batchClosedMsg means the batch status channel closed.
+type batchClosedMsg struct{ ch chan string }
+
+// batchDoneMsg carries the end of a batch run.
+type batchDoneMsg struct {
+	sum *batch.Summary
+	err error
+	ch  chan string
+}
+
 // Model is the Bubble Tea model for the whole app.
 type Model struct {
 	state         state
@@ -186,6 +207,14 @@ type Model struct {
 	deviceIdx     int
 	deviceErr     error
 	deviceCancel  context.CancelFunc
+	batchInput    textinput.Model
+	batchPath     string
+	batchOutDir   string
+	batchLines    []string
+	batchCh       chan string
+	batchCancel   context.CancelFunc
+	batchSummary  *batch.Summary
+	batchStopping bool
 }
 
 // NewModel builds the TUI. If startPath is not empty, it scans that file at once.
@@ -204,11 +233,12 @@ func NewModel(startPath string) Model {
 	sp.Style = lipgloss.NewStyle().Foreground(colAccent)
 
 	m := Model{
-		picker:    fp,
-		spinner:   sp,
-		input:     newFetchInput(),
-		vp:        viewport.New(80, 20),
-		exportDir: ".",
+		picker:     fp,
+		spinner:    sp,
+		input:      newFetchInput(),
+		batchInput: newBatchInput(),
+		vp:         viewport.New(80, 20),
+		exportDir:  ".",
 	}
 	if startPath != "" {
 		m.state = stateScanning
@@ -226,6 +256,18 @@ func newFetchInput() textinput.Model {
 	ti.PlaceholderStyle = lipgloss.NewStyle().Foreground(colFaint)
 	ti.CharLimit = 120
 	ti.Width = 44
+	return ti
+}
+
+func newBatchInput() textinput.Model {
+	ti := textinput.New()
+	ti.Prompt = "  list › "
+	ti.PromptStyle = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
+	ti.TextStyle = lipgloss.NewStyle().Foreground(colInk)
+	ti.Placeholder = "samples/nigeria-loan-apps-2026.txt"
+	ti.PlaceholderStyle = lipgloss.NewStyle().Foreground(colFaint)
+	ti.CharLimit = 260
+	ti.Width = 52
 	return ti
 }
 
@@ -287,6 +329,50 @@ func deviceAppsCmd(ctx context.Context, serial string) tea.Cmd {
 	return func() tea.Msg {
 		apps, err := fetch.ListDeviceApps(ctx, fetch.Options{Serial: serial})
 		return deviceAppsMsg{apps: apps, err: err}
+	}
+}
+
+// batchWriter sends each status line from a batch run to the UI.
+type batchWriter struct{ ch chan<- string }
+
+func (w batchWriter) Write(p []byte) (int, error) {
+	for _, line := range strings.Split(strings.TrimRight(string(p), "\r\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		select {
+		case w.ch <- line:
+		default:
+			// UI is behind; keep the run moving and drop this line.
+		}
+	}
+	return len(p), nil
+}
+
+// batchCmd runs a batch scan for a targets list file in the background.
+func batchCmd(ctx context.Context, listPath, outDir string, ch chan string) tea.Cmd {
+	return func() tea.Msg {
+		defer close(ch)
+		opt := batch.Options{
+			TargetsPath: listPath,
+			OutDir:      outDir,
+			Jobs:        batch.DefaultJobs,
+			Timeout:     batch.DefaultTimeout,
+			Stdout:      batchWriter{ch: ch},
+		}
+		sum, err := batch.Run(ctx, opt)
+		return batchDoneMsg{sum: sum, err: err, ch: ch}
+	}
+}
+
+// waitBatchLineCmd waits for the next status line from the batch goroutine.
+func waitBatchLineCmd(ch chan string) tea.Cmd {
+	return func() tea.Msg {
+		line, ok := <-ch
+		if !ok {
+			return batchClosedMsg{ch: ch}
+		}
+		return batchLineMsg{line: line, ch: ch}
 	}
 }
 
@@ -455,6 +541,58 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.state = stateFetchResults
 		return m, nil
 
+	case batchLineMsg:
+		if msg.ch != m.batchCh {
+			return m, nil
+		}
+		if m.state == stateBatchRunning || m.state == stateBatchDone {
+			m.batchLines = append(m.batchLines, msg.line)
+			if len(m.batchLines) > 200 {
+				m.batchLines = m.batchLines[len(m.batchLines)-200:]
+			}
+		}
+		return m, waitBatchLineCmd(m.batchCh)
+
+	case batchClosedMsg:
+		if msg.ch == m.batchCh {
+			m.batchCh = nil
+		}
+		return m, nil
+
+	case batchDoneMsg:
+		if msg.ch != m.batchCh && m.batchCh != nil {
+			return m, nil
+		}
+		if m.batchCancel != nil {
+			m.batchCancel()
+			m.batchCancel = nil
+		}
+		wasStopping := m.batchStopping
+		m.batchStopping = false
+		if msg.err != nil {
+			if wasStopping {
+				m.state = stateLanding
+				m.batchCh = nil
+				m.status = "Batch cancelled."
+				m.statusErr = false
+				return m, nil
+			}
+			m.err = msg.err
+			m.errTitle = "Batch failed"
+			m.batchCh = nil
+			m.state = stateError
+			return m, nil
+		}
+		m.batchSummary = msg.sum
+		m.state = stateBatchDone
+		if wasStopping {
+			m.status = "Batch cancelled. Targets that finished are listed below."
+		} else {
+			m.status = ""
+		}
+		m.statusErr = false
+		return m, nil
+
 	case scanDoneMsg:
 		if msg.err != nil {
 			m.err = msg.err
@@ -493,7 +631,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			case "enter", " ":
 				return m.chooseLanding()
-			case "1", "2", "3", "4":
+			case "1", "2", "3", "4", "5":
 				m.landingIdx = int(key.String()[0] - '1')
 				return m.chooseLanding()
 			case "s":
@@ -504,6 +642,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m.chooseLanding()
 			case "d":
 				m.landingIdx = 2
+				return m.chooseLanding()
+			case "b":
+				m.landingIdx = 3
 				return m.chooseLanding()
 			}
 		}
@@ -715,6 +856,62 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.spinner, cmd = m.spinner.Update(msg)
 		return m, cmd
 
+	case stateBatchInput:
+		if key, ok := msg.(tea.KeyMsg); ok {
+			switch key.String() {
+			case "ctrl+c":
+				return m, tea.Quit
+			case "esc":
+				m.batchInput.Blur()
+				m.state = stateLanding
+				return m, nil
+			case "enter":
+				path := strings.TrimSpace(m.batchInput.Value())
+				if path == "" {
+					return m, nil
+				}
+				return m.startBatch(path)
+			}
+		}
+		var cmd tea.Cmd
+		m.batchInput, cmd = m.batchInput.Update(msg)
+		return m, cmd
+
+	case stateBatchRunning:
+		if key, ok := msg.(tea.KeyMsg); ok {
+			switch key.String() {
+			case "ctrl+c":
+				if m.batchCancel != nil {
+					m.batchCancel()
+				}
+				return m, tea.Quit
+			case "esc":
+				if !m.batchStopping && m.batchCancel != nil {
+					m.batchStopping = true
+					m.batchCancel()
+				}
+				return m, nil
+			}
+		}
+		var cmd tea.Cmd
+		m.spinner, cmd = m.spinner.Update(msg)
+		return m, cmd
+
+	case stateBatchDone:
+		if key, ok := msg.(tea.KeyMsg); ok {
+			switch key.String() {
+			case "ctrl+c", "q":
+				return m, tea.Quit
+			case "enter", "esc":
+				m.state = stateLanding
+				m.status = ""
+				m.batchLines = nil
+				m.batchSummary = nil
+				return m, nil
+			}
+		}
+		return m, nil
+
 	case stateError:
 		if key, ok := msg.(tea.KeyMsg); ok {
 			switch key.String() {
@@ -795,8 +992,36 @@ func (m Model) chooseLanding() (tea.Model, tea.Cmd) {
 		return m, m.input.Focus()
 	case 2:
 		return m.startDeviceScan()
+	case 3:
+		m.state = stateBatchInput
+		m.status = ""
+		m.statusErr = false
+		m.batchLines = nil
+		return m, m.batchInput.Focus()
 	}
 	return m, tea.Quit
+}
+
+// startBatch runs a batch scan for a targets list file. Output goes to out/.
+func (m Model) startBatch(listPath string) (tea.Model, tea.Cmd) {
+	if m.batchCancel != nil {
+		m.batchCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ch := make(chan string, 512)
+	m.batchPath = listPath
+	m.batchOutDir = "out"
+	m.batchLines = nil
+	m.batchSummary = nil
+	m.batchCh = ch
+	m.batchCancel = cancel
+	m.batchStopping = false
+	m.batchInput.Blur()
+	m.state = stateBatchRunning
+	m.status = ""
+	m.statusErr = false
+	m.err = nil
+	return m, tea.Batch(m.spinner.Tick, batchCmd(ctx, listPath, m.batchOutDir, ch), waitBatchLineCmd(ch))
 }
 
 // startFetch starts an APK fetch for an exact package name. source is a

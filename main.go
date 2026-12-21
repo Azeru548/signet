@@ -31,6 +31,7 @@ func usage() {
 	fmt.Println(`Signet — see what an Android app really does before you install it.
 
 Usage:
+  signet                               open the menu (same as signet tui)
   signet tui [file.apk]                interactive terminal UI (file picker or direct scan)
   signet scan <file.apk> [-json] [--html <file.html>]   scan one APK and print the report
   signet report <report.json|app.apk> [--out <file.html>]   write a self-contained HTML report
@@ -38,6 +39,7 @@ Usage:
   signet batch <targets.txt> [options] scan a list of package names or app names
 
 TUI keys:
+  menu: 1-5 pick · s scan · f fetch · d phone · b batch scan · enter choose · q quit
   picker: f fetch a Play Store app by name or package · d apps on a connected phone · enter scan a file · q quit
   fetch input: package name fetches it · app name searches Aptoide · enter go
   matches: up/down select · enter fetch and scan · esc back
@@ -73,8 +75,8 @@ skipped. Comments can set the list source:
 
 func main() {
 	if len(os.Args) < 2 {
-		usage()
-		os.Exit(2)
+		runTUI(nil)
+		return
 	}
 	switch os.Args[1] {
 	case "tui":

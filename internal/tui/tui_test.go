@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"signet/internal/batch"
 	"signet/internal/fetch"
 	"signet/internal/scan"
 )
@@ -95,7 +96,7 @@ func TestPickerView(t *testing.T) {
 		t.Fatalf("expected landing state, got %v", m.state)
 	}
 	v := m.View()
-	for _, want := range []string{"███████╗", "See what an Android app really does", "Scan an APK file", "Fetch an app by name or package", "Apps on a connected phone", "Quit", "enter"} {
+	for _, want := range []string{"███████╗", "See what an Android app really does", "Scan an APK file", "Fetch an app by name or package", "Apps on a connected phone", "Batch scan a list of apps", "Quit", "enter"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("landing view missing %q: %s", want, v)
 		}
@@ -138,11 +139,126 @@ func TestPickerView(t *testing.T) {
 	}
 	m, _ = key(m, "esc")
 	m, _ = key(m, "4")
-	if m.landingIdx != 3 {
-		t.Fatalf("key 4: idx = %d, want 3", m.landingIdx)
+	if m.landingIdx != 3 || m.state != stateBatchInput {
+		t.Fatalf("key 4: idx = %d state %v, want batch input", m.landingIdx, m.state)
+	}
+	m, _ = key(m, "esc")
+	m, _ = key(m, "5")
+	if m.landingIdx != 4 {
+		t.Fatalf("key 5: idx = %d, want 4", m.landingIdx)
 	}
 	if _, cmd := key(m, "q"); cmd == nil {
 		t.Fatal("q should quit")
+	}
+}
+
+func TestBatchScanFromMenu(t *testing.T) {
+	m := sized(t, NewModel(""))
+	v := m.View()
+	for _, want := range []string{"Batch scan a list of apps", "1-5", "b batch"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("landing view missing %q", want)
+		}
+	}
+	m, _ = key(m, "b")
+	if m.state != stateBatchInput || m.landingIdx != 3 {
+		t.Fatalf("b: state %v idx %d, want batch input", m.state, m.landingIdx)
+	}
+	if v := m.View(); !strings.Contains(v, "BATCH SCAN") || !strings.Contains(v, "Type the path to a targets list file") {
+		t.Errorf("batch input view missing text:\n%s", v)
+	}
+	// esc goes back to the menu.
+	m, _ = key(m, "esc")
+	if m.state != stateLanding {
+		t.Fatalf("esc: state %v, want landing", m.state)
+	}
+	// Enter with no path does nothing.
+	m, _ = key(m, "4")
+	m, _ = key(m, "enter")
+	if m.state != stateBatchInput {
+		t.Fatalf("empty enter: state %v, want batch input", m.state)
+	}
+	// Typing a list path and enter starts the run with the default output folder.
+	m, _ = key(m, "samples/nigeria-loan-apps-2026.txt")
+	m, cmd := key(m, "enter")
+	if m.state != stateBatchRunning || cmd == nil || m.batchPath != "samples/nigeria-loan-apps-2026.txt" || m.batchOutDir != "out" {
+		t.Fatalf("start: state %v cmd nil %v path %q out %q", m.state, cmd == nil, m.batchPath, m.batchOutDir)
+	}
+	lines := m.batchCh
+	if m.batchCancel != nil {
+		defer m.batchCancel()
+	}
+	// Status lines from the run show on the progress screen.
+	mm, _ := m.Update(batchLineMsg{line: "ok   FairMoney — score 100", ch: lines})
+	m = mm.(Model)
+	if len(m.batchLines) != 1 || !strings.Contains(m.View(), "Batch scan: nigeria-loan-apps-2026.txt") || !strings.Contains(m.View(), "FairMoney") {
+		t.Errorf("running view missing status line:\n%s", m.View())
+	}
+	// A stale line from another run is ignored.
+	mm, _ = m.Update(batchLineMsg{line: "old line", ch: make(chan string)})
+	m = mm.(Model)
+	if len(m.batchLines) != 1 {
+		t.Fatalf("stale line was added: %v", m.batchLines)
+	}
+	// Done shows the counts and the output files.
+	sum := &batch.Summary{SampleSize: 13, Counts: batch.Counts{OK: 9, NeedsReview: 0, Failed: 4}}
+	mm, _ = m.Update(batchDoneMsg{sum: sum, ch: lines})
+	m = mm.(Model)
+	if m.state != stateBatchDone || m.batchSummary != sum {
+		t.Fatalf("done: state %v sum %v", m.state, m.batchSummary)
+	}
+	v = m.View()
+	for _, want := range []string{"Batch finished", "13 targets: 9 ok, 0 needs review, 4 failed", "out/index.html", "out/summary.json"} {
+		if !strings.Contains(v, want) {
+			t.Errorf("done view missing %q:\n%s", want, v)
+		}
+	}
+	mm, _ = m.Update(batchClosedMsg{ch: lines})
+	m = mm.(Model)
+	// enter returns to the menu.
+	m, _ = key(m, "enter")
+	if m.state != stateLanding {
+		t.Fatalf("enter on done: state %v, want landing", m.state)
+	}
+
+	// A broken list path shows a batch error screen.
+	m, _ = key(m, "4")
+	m, _ = key(m, "missing.txt")
+	m, cmd = key(m, "enter")
+	if m.state != stateBatchRunning || cmd == nil {
+		t.Fatalf("second start: state %v", m.state)
+	}
+	mm, _ = m.Update(batchDoneMsg{err: errors.New("no targets in missing.txt"), ch: m.batchCh})
+	m = mm.(Model)
+	if m.state != stateError || m.errTitle != "Batch failed" {
+		t.Fatalf("error: state %v title %q", m.state, m.errTitle)
+	}
+	if v := m.View(); !strings.Contains(v, "Batch failed") || !strings.Contains(v, "no targets in missing.txt") {
+		t.Errorf("batch error view missing text:\n%s", v)
+	}
+	m, _ = key(m, "x")
+	if m.state != stateLanding {
+		t.Fatalf("after error key: state %v, want landing", m.state)
+	}
+
+	// esc asks a running batch to stop; a cancelled run goes back to the menu.
+	m, _ = key(m, "4")
+	m, _ = key(m, "list.txt")
+	m, _ = key(m, "enter")
+	if m.state != stateBatchRunning {
+		t.Fatalf("third start: state %v", m.state)
+	}
+	m, _ = key(m, "esc")
+	if !m.batchStopping || m.state != stateBatchRunning {
+		t.Fatalf("esc: stopping %v state %v", m.batchStopping, m.state)
+	}
+	if v := m.View(); !strings.Contains(v, "Stopping batch scan") {
+		t.Errorf("stopping view missing text:\n%s", v)
+	}
+	mm, _ = m.Update(batchDoneMsg{err: context.Canceled, ch: m.batchCh})
+	m = mm.(Model)
+	if m.state != stateLanding || m.status != "Batch cancelled." {
+		t.Fatalf("after cancel: state %v status %q", m.state, m.status)
 	}
 }
 
